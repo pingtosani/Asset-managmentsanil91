@@ -8,9 +8,8 @@ import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
-  validateSearch: (search: Record<string, unknown>) => ({
-    mode: search.mode === "signup" ? ("signup" as const) : ("signin" as const),
-  }),
+  validateSearch: (search: Record<string, unknown>): { mode?: "signup" } =>
+    search["mode"] === "signup" ? { mode: "signup" } : {},
   beforeLoad: async () => {
     const {
       data: { user },
@@ -82,7 +81,7 @@ function AuthPage() {
         </div>
         <section className="rounded-xl border bg-card p-6 shadow-sm">
           <div className="mb-6 grid grid-cols-2 rounded-lg bg-muted p-1">
-            <Button variant={!signingUp ? "default" : "ghost"} onClick={() => navigate({ to: "/auth", search: { mode: "signin" } })}>Sign in</Button>
+            <Button variant={!signingUp ? "default" : "ghost"} onClick={() => navigate({ to: "/auth", search: {} })}>Sign in</Button>
             <Button variant={signingUp ? "default" : "ghost"} onClick={() => navigate({ to: "/auth", search: { mode: "signup" } })}>Create account</Button>
           </div>
           <form className="space-y-4" onSubmit={submit}>

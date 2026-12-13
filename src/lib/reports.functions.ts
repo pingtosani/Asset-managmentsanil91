@@ -4,7 +4,7 @@ import { fetchAssetAnalytics } from "./asset-analytics.server";
 import { listAllTickets } from "./tickets.server";
 import { reportRangeSchema, TICKET_STATUSES, TICKET_TYPES } from "./tickets.shared";
 
-async function buildReport(context: { supabase: Parameters<typeof listAllTickets>[0] }, range: { from?: string; to?: string }) {
+async function buildReport(context: { supabase: Parameters<typeof listAllTickets>[0] }, range: { from?: string | undefined; to?: string | undefined }) {
   const [assets, tickets] = await Promise.all([fetchAssetAnalytics(), listAllTickets(context.supabase, range)]);
   const byType = TICKET_TYPES.map((type) => {
     const matching = tickets.filter((ticket) => ticket.ticketType === type);

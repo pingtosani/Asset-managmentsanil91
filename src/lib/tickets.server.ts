@@ -46,7 +46,7 @@ export async function searchAssets(term: string): Promise<AssetChoice[]> {
     console.error(error);
     throw new Error("Couldn't search assets.");
   }
-  return (data ?? []).map((asset) => ({
+  return (data ?? []).flatMap((asset) => asset.id == null ? [] : [{
     id: asset.id,
     farCode: asset.far_code ?? `Asset ${asset.id}`,
     description: asset.description,
@@ -57,7 +57,7 @@ export async function searchAssets(term: string): Promise<AssetChoice[]> {
     branchId: asset.branch_id,
     regionName: asset.region_name,
     farLocation: asset.far_location,
-  }));
+  }]);
 }
 
 export async function createTicket(supabase: Db, userId: string, input: CreateInput) {
@@ -66,7 +66,7 @@ export async function createTicket(supabase: Db, userId: string, input: CreateIn
     .select("id,far_code,description,region_name")
     .eq("id", input.assetId)
     .maybeSingle();
-  if (assetError || !asset) throw new Error("The selected asset could not be found.");
+  if (assetError || !asset || asset.id == null) throw new Error("The selected asset could not be found.");
   const { data, error } = await supabase
     .from("tickets")
     .insert({
