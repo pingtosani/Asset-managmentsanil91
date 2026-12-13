@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, LogOut, Package, RotateCcw, Search, AlertTriangle, Inbox } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, RotateCcw, Search, AlertTriangle, Inbox } from "lucide-react";
 import { exportAssets, getAssetPage, getFilterOptions } from "@/lib/assets.functions";
 import { FILTER_COLUMNS, VISIBLE_COLUMNS, type AssetRow } from "@/lib/assets.shared";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/_authenticated/assets")({
   head: () => ({
     meta: [
       { title: "Assets — Asset Management System" },
@@ -100,19 +100,7 @@ function AssetsPage() {
   }, [page, totalPages]);
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b bg-card">
-        <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-6 px-4">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"><Package className="size-4" /></div>
-          <nav className="flex min-w-0 gap-1 overflow-x-auto text-sm">
-            {["Dashboard", "Assets", "Tickets", "Reports", "Users"].map((n) => (
-              <span key={n} className={n === "Assets" ? "rounded-md bg-accent px-3 py-1.5 font-medium text-accent-foreground" : "px-3 py-1.5 text-muted-foreground"}>{n}</span>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-3 text-muted-foreground"><LogOut className="size-4" /></div>
-        </div>
-      </header>
-
+    <>
       <main className="mx-auto max-w-[1400px] px-4 py-6">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -222,6 +210,6 @@ function AssetsPage() {
           </dl>
         </SheetContent>
       </Sheet>
-    </div>
+    </>
   );
 }
