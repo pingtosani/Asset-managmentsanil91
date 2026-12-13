@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- masterasset reads go through server functions in src/lib/assets.* using the admin client: the anon role has no SELECT grant on the table.
+- zscaler_password is stripped server-side (HIDDEN_FIELDS) and never sent to the browser.
