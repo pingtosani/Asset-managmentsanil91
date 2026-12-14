@@ -30,7 +30,8 @@ export type AppUserEntry = {
   createdAt: string;
 };
 
-export const NO_ACCESS_MESSAGE = "No access yet. Ask a Super Admin to add your email and assign your regions.";
+export const NO_ACCESS_MESSAGE =
+  "No access yet. Ask a Super Admin to add your email and assign your regions.";
 
 export function canManageAssets(role: AccessRole) {
   return role === "region_admin" || role === "super_admin";
@@ -44,19 +45,28 @@ export function canManageUsers(role: AccessRole) {
   return role === "super_admin";
 }
 
-export function canAccessRegion(access: Pick<AccessContext, "role" | "regions">, region: string | null) {
+export function canAccessRegion(
+  access: Pick<AccessContext, "role" | "regions">,
+  region: string | null,
+) {
   return access.role === "super_admin" || (region !== null && access.regions.includes(region));
 }
 
-export const saveAppUserSchema = z.object({
-  id: z.string().uuid().optional(),
-  fullName: z.string().trim().min(1, "Name is required.").max(120),
-  email: z.string().trim().email("Enter a valid email address.").max(254),
-  role: z.enum(ACCESS_ROLES),
-  active: z.boolean(),
-  regions: z.array(z.string().trim().min(1).max(200)).max(200),
-}).superRefine((value, context) => {
-  if (value.role !== "super_admin" && value.regions.length === 0) {
-    context.addIssue({ code: "custom", path: ["regions"], message: "Assign at least one region." });
-  }
-});
+export const saveAppUserSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    fullName: z.string().trim().min(1, "Name is required.").max(120),
+    email: z.string().trim().email("Enter a valid email address.").max(254),
+    role: z.enum(ACCESS_ROLES),
+    active: z.boolean(),
+    regions: z.array(z.string().trim().min(1).max(200)).max(200),
+  })
+  .superRefine((value, context) => {
+    if (value.role !== "super_admin" && value.regions.length === 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["regions"],
+        message: "Assign at least one region.",
+      });
+    }
+  });

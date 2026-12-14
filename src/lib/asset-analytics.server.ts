@@ -23,7 +23,9 @@ function increment(map: Map<string, number>, value: string | null, fallback = "N
 }
 
 function rows(map: Map<string, number>): CountRow[] {
-  return [...map].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return [...map]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 export async function fetchAssetAnalytics(access: AccessContext): Promise<AssetAnalytics> {
@@ -43,7 +45,11 @@ export async function fetchAssetAnalytics(access: AccessContext): Promise<AssetA
   cutoff.setFullYear(cutoff.getFullYear() - 6);
 
   for (let from = 0; ; from += 1000) {
-    let query = supabaseAdmin.from("masterasset").select("asset_category,purchase_date,region_name,roit_name,asset_status,physically_available,branch_id");
+    let query = supabaseAdmin
+      .from("masterasset")
+      .select(
+        "asset_category,purchase_date,region_name,roit_name,asset_status,physically_available,branch_id",
+      );
     query = scopeByRegion(query, access);
     const { data, error } = await query.order("id").range(from, from + 999);
     if (error) {

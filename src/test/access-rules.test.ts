@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { canAccessRegion, canManageAssets, canManageTickets, canManageUsers } from "@/lib/access.shared";
+import {
+  canAccessRegion,
+  canManageAssets,
+  canManageTickets,
+  canManageUsers,
+} from "@/lib/access.shared";
 
 const regionAccess = { role: "region_admin" as const, regions: ["Bangalore Region"] };
 

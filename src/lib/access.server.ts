@@ -16,7 +16,11 @@ export function scopeByRegion<T extends RegionFilterable>(query: T, access: Acce
 }
 
 export async function getAccess(supabase: Db, userId: string): Promise<AccessContext | null> {
-  const { data, error } = await supabase.from("app_users").select("*").eq("user_id", userId).maybeSingle();
+  const { data, error } = await supabase
+    .from("app_users")
+    .select("*")
+    .eq("user_id", userId)
+    .maybeSingle();
   if (error) {
     console.error(error);
     throw new Error("Couldn't check your app access.");
@@ -24,7 +28,15 @@ export async function getAccess(supabase: Db, userId: string): Promise<AccessCon
   if (!data) return null;
   const user = data as AppUserRow;
   if (!user.active) {
-    return { id: user.id, userId, email: user.email, fullName: user.full_name, role: user.role, active: false, regions: [] };
+    return {
+      id: user.id,
+      userId,
+      email: user.email,
+      fullName: user.full_name,
+      role: user.role,
+      active: false,
+      regions: [],
+    };
   }
   const { data: regionRows, error: regionError } = await supabase
     .from("app_user_regions")

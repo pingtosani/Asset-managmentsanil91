@@ -1,6 +1,12 @@
 import { z } from "zod";
 
-export const SEARCH_COLUMNS = ["far_code", "serial_number", "employee_name", "host_name", "description"] as const;
+export const SEARCH_COLUMNS = [
+  "far_code",
+  "serial_number",
+  "employee_name",
+  "host_name",
+  "description",
+] as const;
 export const FILTER_COLUMNS = ["asset_category", "asset_status", "region_name"] as const;
 export const VISIBLE_COLUMNS = [
   { key: "id", label: "id" },
@@ -54,7 +60,11 @@ export const HIDDEN_FIELDS = ["zscaler_password"];
 
 export const querySchema = z.object({
   page: z.number().int().min(1).default(1),
-  pageSize: z.number().int().refine((n) => [25, 50, 100].includes(n)).default(50),
+  pageSize: z
+    .number()
+    .int()
+    .refine((n) => [25, 50, 100].includes(n))
+    .default(50),
   search: z.string().max(200).default(""),
   filters: z.record(z.string(), z.string()).default({}),
   sortBy: z.string().default("id"),
@@ -65,6 +75,8 @@ export type AssetRow = Record<string, string | number | null>;
 
 export const updateAssetSchema = z.object({
   id: z.number().int().positive(),
-  changes: z.record(z.string(), z.string().max(2000).nullable()).refine((value) => Object.keys(value).length > 0, "Make at least one change."),
+  changes: z
+    .record(z.string(), z.string().max(2000).nullable())
+    .refine((value) => Object.keys(value).length > 0, "Make at least one change."),
 });
 export type UpdateAssetInput = z.infer<typeof updateAssetSchema>;

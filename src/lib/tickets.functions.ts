@@ -19,7 +19,12 @@ export const raiseTicket = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { requireAccess } = await import("./access.server");
     const { createTicket } = await import("./tickets.server");
-    return createTicket(context.supabase, context.userId, data, await requireAccess(context.supabase, context.userId));
+    return createTicket(
+      context.supabase,
+      context.userId,
+      data,
+      await requireAccess(context.supabase, context.userId),
+    );
   });
 
 export const getTickets = createServerFn({ method: "POST" })
