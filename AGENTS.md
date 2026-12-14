@@ -32,3 +32,4 @@ use the editor.
 ## Project rules
 - masterasset reads go through server functions in src/lib/assets.* using the admin client: the anon role has no SELECT grant on the table.
 - zscaler_password is stripped server-side (HIDDEN_FIELDS) and never sent to the browser.
+- Register the app-owned attachSessionHeaders function middleware in src/start.ts; authentication must travel in HTTP headers, not untrusted sendContext.
