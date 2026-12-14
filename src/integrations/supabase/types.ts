@@ -14,6 +14,73 @@ export type Database = {
   }
   public: {
     Tables: {
+      app_user_regions: {
+        Row: {
+          app_user_id: string
+          created_at: string
+          id: string
+          region_name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          app_user_id: string
+          created_at?: string
+          id?: string
+          region_name: string
+          updated_at?: string
+        }
+        Update: {
+          app_user_id?: string
+          created_at?: string
+          id?: string
+          region_name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "app_user_regions_app_user_id_fkey"
+            columns: ["app_user_id"]
+            isOneToOne: false
+            referencedRelation: "app_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      app_users: {
+        Row: {
+          active: boolean
+          created_at: string
+          email: string
+          full_name: string
+          id: string
+          role: Database["public"]["Enums"]["app_access_role"]
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          email: string
+          full_name: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_access_role"]
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          email?: string
+          full_name?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_access_role"]
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       masterasset: {
         Row: {
           accops_key: string | null
@@ -269,6 +336,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_manage_region: {
+        Args: { _region: string; _user_id: string }
+        Returns: boolean
+      }
+      can_view_region: {
+        Args: { _region: string; _user_id: string }
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -278,6 +353,7 @@ export type Database = {
       }
     }
     Enums: {
+      app_access_role: "user" | "region_admin" | "super_admin"
       app_role: "admin" | "user"
     }
     CompositeTypes: {
@@ -406,6 +482,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      app_access_role: ["user", "region_admin", "super_admin"],
       app_role: ["admin", "user"],
     },
   },
