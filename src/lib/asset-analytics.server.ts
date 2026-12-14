@@ -1,4 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { scopeByRegion } from "./access.server";
+import type { AccessContext } from "./access.shared";
 
 export type CountRow = { name: string; count: number; notFound?: number };
 export type AssetAnalytics = {
@@ -24,7 +26,7 @@ function rows(map: Map<string, number>): CountRow[] {
   return [...map].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-export async function fetchAssetAnalytics(): Promise<AssetAnalytics> {
+export async function fetchAssetAnalytics(access: AccessContext): Promise<AssetAnalytics> {
   const categories = new Map<string, number>();
   const years = new Map<string, number>();
   const regions = new Map<string, number>();
@@ -41,11 +43,9 @@ export async function fetchAssetAnalytics(): Promise<AssetAnalytics> {
   cutoff.setFullYear(cutoff.getFullYear() - 6);
 
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabaseAdmin
-      .from("masterasset")
-      .select("asset_category,purchase_date,region_name,roit_name,asset_status,physically_available,branch_id")
-      .order("id")
-      .range(from, from + 999);
+    let query = supabaseAdmin.from("masterasset").select("asset_category,purchase_date,region_name,roit_name,asset_status,physically_available,branch_id");
+    query = scopeByRegion(query, access);
+    const { data, error } = await query.order("id").range(from, from + 999);
     if (error) {
       console.error(error);
       throw new Error("Couldn't calculate asset analytics.");

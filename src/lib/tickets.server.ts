@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
+import { scopeByRegion } from "./access.server";
+import type { AccessContext } from "./access.shared";
 import type { AssetChoice, TicketRow, TicketStatus, TicketType } from "./tickets.shared";
 import type { z } from "zod";
 import type { createTicketSchema, reportRangeSchema, ticketQuerySchema } from "./tickets.shared";
@@ -33,12 +35,12 @@ function mapTicket(row: TicketDbRow): TicketRow {
   };
 }
 
-export async function searchAssets(term: string): Promise<AssetChoice[]> {
+export async function searchAssets(term: string, access: AccessContext): Promise<AssetChoice[]> {
   const search = cleanTerm(term);
   if (!search) return [];
-  const { data, error } = await supabaseAdmin
-    .from("masterasset")
-    .select("id,far_code,description,serial_number,employee_name,employee_id,branch_name,branch_id,region_name,far_location")
+  let query = supabaseAdmin.from("masterasset").select("id,far_code,description,serial_number,employee_name,employee_id,branch_name,branch_id,region_name,far_location");
+  query = scopeByRegion(query, access);
+  const { data, error } = await query
     .or(["far_code", "serial_number", "description", "employee_name", "host_name"].map((column) => `${column}.ilike.%${search}%`).join(","))
     .order("id")
     .limit(12);
@@ -60,26 +62,20 @@ export async function searchAssets(term: string): Promise<AssetChoice[]> {
   }]);
 }
 
-export async function createTicket(supabase: Db, userId: string, input: CreateInput) {
-  const { data: asset, error: assetError } = await supabaseAdmin
-    .from("masterasset")
-    .select("id,far_code,description,region_name")
-    .eq("id", input.assetId)
-    .maybeSingle();
-  if (assetError || !asset || asset.id == null) throw new Error("The selected asset could not be found.");
-  const { data, error } = await supabase
-    .from("tickets")
-    .insert({
-      requester_id: userId,
-      asset_id: asset.id,
-      far_code: asset.far_code ?? `Asset ${asset.id}`,
-      asset_description: asset.description,
-      region_name: asset.region_name,
-      ticket_type: input.ticketType,
-      details: input.details,
-    })
-    .select()
-    .single();
+export async function createTicket(supabase: Db, userId: string, input: CreateInput, access: AccessContext) {
+  let query = supabaseAdmin.from("masterasset").select("id,far_code,description,region_name").eq("id", input.assetId);
+  query = scopeByRegion(query, access);
+  const { data: asset, error: assetError } = await query.maybeSingle();
+  if (assetError || !asset || asset.id == null) throw new Error("The selected asset could not be found in your regions.");
+  const { data, error } = await supabase.from("tickets").insert({
+    requester_id: userId,
+    asset_id: asset.id,
+    far_code: asset.far_code ?? `Asset ${asset.id}`,
+    asset_description: asset.description,
+    region_name: asset.region_name,
+    ticket_type: input.ticketType,
+    details: input.details,
+  }).select().single();
   if (error) {
     console.error(error);
     throw new Error("Couldn't raise the ticket.");

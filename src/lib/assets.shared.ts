@@ -62,3 +62,9 @@ export const querySchema = z.object({
 });
 export type AssetQuery = z.infer<typeof querySchema>;
 export type AssetRow = Record<string, string | number | null>;
+
+export const updateAssetSchema = z.object({
+  id: z.number().int().positive(),
+  changes: z.record(z.string(), z.string().max(2000).nullable()).refine((value) => Object.keys(value).length > 0, "Make at least one change."),
+});
+export type UpdateAssetInput = z.infer<typeof updateAssetSchema>;

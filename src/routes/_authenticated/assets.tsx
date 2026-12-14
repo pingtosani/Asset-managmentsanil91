@@ -1,10 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, RotateCcw, Search, AlertTriangle, Inbox } from "lucide-react";
-import { exportAssets, getAssetPage, getFilterOptions } from "@/lib/assets.functions";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, RotateCcw, Search, AlertTriangle, Inbox, Pencil } from "lucide-react";
+import { toast } from "sonner";
+import { exportAssets, getAssetPage, getFilterOptions, updateAsset } from "@/lib/assets.functions";
 import { FILTER_COLUMNS, VISIBLE_COLUMNS, type AssetRow } from "@/lib/assets.shared";
+import { accessQuery } from "@/lib/access.functions";
+import { canManageAssets } from "@/lib/access.shared";
+import { ErrorBanner } from "@/components/page-bits";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,8 +45,24 @@ function AssetsPage() {
   const [sortBy, setSortBy] = useState("id");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [selected, setSelected] = useState<AssetRow | null>(null);
+  const [draft, setDraft] = useState<AssetRow | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const { data: access } = useSuspenseQuery(accessQuery);
+  const canEdit = Boolean(access?.active && canManageAssets(access.role));
+  const queryClient = useQueryClient();
+  const saveAsset = useServerFn(updateAsset);
+  const saveMutation = useMutation({
+    mutationFn: saveAsset,
+    onSuccess: (row) => {
+      setSelected(row);
+      setDraft(null);
+      void queryClient.invalidateQueries({ queryKey: ["assets"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      void queryClient.invalidateQueries({ queryKey: ["reports"] });
+      toast.success("Asset updated");
+    },
+  });
 
   useEffect(() => {
     const t = setTimeout(() => { setSearch(searchInput); setPage(1); }, 300);
@@ -194,20 +214,47 @@ function AssetsPage() {
         </div>
       </main>
 
-      <Sheet open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+      <Sheet open={!!selected} onOpenChange={(open) => { if (!open) { setSelected(null); setDraft(null); saveMutation.reset(); } }}>
+        <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
           <SheetHeader>
             <SheetTitle>{selected?.["far_code"] ?? "Asset details"}</SheetTitle>
             <SheetDescription>{selected?.["description"] ?? "All fields for this record"}</SheetDescription>
           </SheetHeader>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 px-4 pb-6 text-sm">
-            {selected && Object.entries(selected).map(([k, v]) => (
-              <div key={k} className="min-w-0">
-                <dt className="text-xs text-muted-foreground">{label(k)}</dt>
-                <dd className="break-words font-medium">{v ?? <span className="text-muted-foreground">—</span>}</dd>
+          {draft ? (
+            <form className="space-y-4 px-4 pb-6" onSubmit={(event) => {
+              event.preventDefault();
+              const id = Number(selected?.["id"]);
+              if (!Number.isInteger(id) || id <= 0) return;
+              const changes = Object.fromEntries(Object.entries(draft).filter(([key]) => key !== "id"));
+              saveMutation.mutate({ data: { id, changes } });
+            }}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {VISIBLE_COLUMNS.filter((column) => column.key !== "id").map((column) => (
+                  <div key={column.key} className="space-y-1">
+                    <label className="text-xs text-muted-foreground" htmlFor={`asset-${column.key}`}>{column.label}</label>
+                    <Input id={`asset-${column.key}`} value={draft[column.key] ?? ""} onChange={(event) => setDraft({ ...draft, [column.key]: event.target.value || null })} />
+                  </div>
+                ))}
               </div>
-            ))}
-          </dl>
+              {saveMutation.error ? <ErrorBanner message={saveMutation.error instanceof Error ? saveMutation.error.message : "Couldn't update the asset."} /> : null}
+              <div className="flex gap-2">
+                <Button type="submit" disabled={saveMutation.isPending}>{saveMutation.isPending ? "Saving…" : "Save asset"}</Button>
+                <Button type="button" variant="outline" onClick={() => setDraft(null)}>Cancel</Button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 px-4 pb-6 text-sm">
+                {selected && Object.entries(selected).map(([k, v]) => (
+                  <div key={k} className="min-w-0">
+                    <dt className="text-xs text-muted-foreground">{label(k)}</dt>
+                    <dd className="break-words font-medium">{v ?? <span className="text-muted-foreground">—</span>}</dd>
+                  </div>
+                ))}
+              </dl>
+              {canEdit && selected?.["id"] ? <div className="px-4 pb-6"><Button onClick={() => setDraft({ ...selected })}><Pencil className="size-4" /> Edit asset</Button></div> : null}
+            </>
+          )}
         </SheetContent>
       </Sheet>
     </>
