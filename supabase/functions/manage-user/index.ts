@@ -2,9 +2,17 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
+
+const ROLES = ["user", "region_admin", "super_admin"] as const;
+type Role = (typeof ROLES)[number];
+
+const BOOTSTRAP_ADMIN_EMAIL = "admin@app.local";
+const MIN_PASSWORD_LENGTH = 6;
+// The username becomes the local part of "<username>@app.local", so keep it email-safe.
+const USERNAME_PATTERN = /^[A-Za-z0-9._-]{2,64}$/;
 
 type Payload = {
   action?: string;
@@ -16,9 +24,20 @@ type Payload = {
   newTempPassword?: string;
 };
 
+function isRole(value: string): value is Role {
+  return (ROLES as readonly string[]).includes(value);
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 200, headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return json({ error: "Method not allowed." }, 405);
   }
 
   try {
@@ -32,24 +51,26 @@ Deno.serve(async (req: Request) => {
     if (!adminKey) {
       return json({ error: "Server configuration error" }, 500);
     }
-    const admin = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      adminKey,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
+    const admin = createClient(Deno.env.get("SUPABASE_URL") ?? "", adminKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
 
-    // Verify the caller's JWT and confirm they are a Super Admin.
+    // 1. Verify the caller's JWT.
     const { data: claimsData, error: verifyError } = await admin.auth.getClaims(token);
     const claims = claimsData?.claims;
     if (verifyError || !claims?.sub) {
       return json({ error: "Unauthorized" }, 401);
     }
+
+    // 2. Confirm the caller is a Super Admin.
+    //    SECURITY: `user_metadata` can be edited by the signed-in user themselves
+    //    (supabase.auth.updateUser({ data: { role: "super_admin" } })), so it must never
+    //    grant admin rights. Only the app_users table, the bootstrap admin email, or
+    //    `app_metadata` (writable only with the service-role key) are trusted.
+    const claimRecord = claims as Record<string, unknown>;
     const email = typeof claims.email === "string" ? claims.email.toLowerCase() : "";
-    const metaRole = (claims as Record<string, unknown>)["user_metadata"] !== null &&
-        typeof (claims as Record<string, unknown>)["user_metadata"] === "object"
-      ? ((claims as Record<string, unknown>)["user_metadata"] as Record<string, unknown>)["role"]
-      : undefined;
-    const { data: superAdminRow, error: roleError } = await admin
+    const appMetaRole = asRecord(claimRecord["app_metadata"])["role"];
+    const { data: callerRow, error: roleError } = await admin
       .from("app_users")
       .select("id,role,active")
       .eq("user_id", claims.sub)
@@ -58,10 +79,11 @@ Deno.serve(async (req: Request) => {
       console.error(roleError);
       return json({ error: "Server error" }, 500);
     }
-    const isSuperAdmin =
-      (superAdminRow?.active === true && superAdminRow?.role === "super_admin") ||
-      email === "admin@app.local" ||
-      metaRole === "super_admin";
+    // When the caller has an app_users row, that row decides (so demoting or
+    // deactivating a Super Admin takes effect immediately).
+    const isSuperAdmin = callerRow
+      ? callerRow.active === true && callerRow.role === "super_admin"
+      : email === BOOTSTRAP_ADMIN_EMAIL || appMetaRole === "super_admin";
     if (!isSuperAdmin) {
       return json({ error: "Super Admin access is required." }, 403);
     }
@@ -69,68 +91,119 @@ Deno.serve(async (req: Request) => {
     const body = (await req.json().catch(() => ({}))) as Payload;
     const action = body.action;
 
+    // ---------------------------------------------------------------- create
     if (action === "create") {
       const username = (body.username ?? "").trim();
       const password = body.password ?? "";
       const role = body.role ?? "user";
-      if (!username || password.length < 6) {
-        return json({ error: "Username and a password of at least 6 characters are required." }, 400);
+      if (!USERNAME_PATTERN.test(username)) {
+        return json(
+          {
+            error:
+              "Username must be 2–64 characters: letters, numbers, dots, dashes or underscores.",
+          },
+          400,
+        );
       }
-      const email = `${username.toLowerCase()}@app.local`;
+      if (password.length < MIN_PASSWORD_LENGTH) {
+        return json({ error: "The temporary password must be at least 6 characters." }, 400);
+      }
+      if (!isRole(role)) {
+        return json({ error: "Unknown role." }, 400);
+      }
+      const regions = [...new Set(body.regions ?? [])]
+        .map((region) => String(region).trim())
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b));
+      if (role !== "super_admin" && regions.length === 0) {
+        return json({ error: "Assign at least one region." }, 400);
+      }
+
+      const newEmail = `${username.toLowerCase()}@app.local`;
       const { data: created, error: createError } = await admin.auth.admin.createUser({
-        email,
+        email: newEmail,
         password,
         email_confirm: true,
         user_metadata: { username, role, must_change_password: true },
+        // Trusted copy of the role: only the service-role key can write app_metadata.
+        app_metadata: { role },
       });
-      if (createError) {
+      if (createError || !created?.user) {
         console.error(createError);
         return json({ error: "Couldn't create the user. The username may already exist." }, 400);
       }
-      const authUser = created?.user;
-      if (!authUser) {
-        return json({ error: "Couldn't create the user." }, 500);
-      }
-      const { error: insertError } = await admin
-        .from("app_users")
-        .upsert(
-          { user_id: authUser.id, email, full_name: username, role, active: true },
-          { onConflict: "user_id" },
-        );
-      if (insertError) {
-        console.error(insertError);
-        return json({ error: "User created, but saving their profile failed." }, 500);
-      }
-      const regions = [...new Set(body.regions ?? [])]
-        .map((region) => region.trim())
-        .filter(Boolean)
-        .sort((a, b) => a.localeCompare(b));
-      if (role !== "super_admin" && regions.length > 0) {
-        const { data: saved, error: savedError } = await admin
-          .from("app_users")
-          .select("id")
-          .eq("user_id", authUser.id)
-          .maybeSingle();
-        if (savedError || !saved) {
-          console.error(savedError);
-          return json({ error: "User created, but saving their regions failed." }, 500);
+      const authUser = created.user;
+
+      // If anything below fails, remove what we created so no orphaned login is left behind.
+      let appUserId: string | undefined;
+      const rollback = async () => {
+        if (appUserId) {
+          await admin.from("app_user_regions").delete().eq("app_user_id", appUserId);
         }
+        await admin.from("app_users").delete().eq("user_id", authUser.id);
+        await admin.auth.admin.deleteUser(authUser.id);
+      };
+
+      // Link a pre-added "waiting for account" row with the same email, or insert a new one.
+      const { data: pending, error: pendingError } = await admin
+        .from("app_users")
+        .select("id")
+        .ilike("email", newEmail)
+        .maybeSingle();
+      if (pendingError) {
+        console.error(pendingError);
+        await rollback();
+        return json({ error: "Couldn't save the user's profile. Nothing was created." }, 500);
+      }
+      const values = {
+        user_id: authUser.id,
+        email: newEmail,
+        full_name: username,
+        role,
+        active: true,
+      };
+      const saved = pending
+        ? await admin.from("app_users").update(values).eq("id", pending.id).select("id").single()
+        : await admin.from("app_users").insert(values).select("id").single();
+      if (saved.error || !saved.data) {
+        console.error(saved.error);
+        await rollback();
+        return json({ error: "Couldn't save the user's profile. Nothing was created." }, 500);
+      }
+      appUserId = saved.data.id;
+
+      // Replace regions so a linked pre-added row doesn't keep stale ones.
+      const { error: clearError } = await admin
+        .from("app_user_regions")
+        .delete()
+        .eq("app_user_id", appUserId);
+      if (clearError) {
+        console.error(clearError);
+        await rollback();
+        return json({ error: "Couldn't save the user's regions. Nothing was created." }, 500);
+      }
+      if (role !== "super_admin") {
         const { error: regionsError } = await admin
           .from("app_user_regions")
-          .insert(regions.map((region_name) => ({ app_user_id: saved.id, region_name })));
+          .insert(regions.map((region_name) => ({ app_user_id: appUserId, region_name })));
         if (regionsError) {
           console.error(regionsError);
-          return json({ error: "User created, but saving their regions failed." }, 500);
+          await rollback();
+          return json({ error: "Couldn't save the user's regions. Nothing was created." }, 500);
         }
       }
       return json({ ok: true, userId: authUser.id }, 200);
     }
 
+    // -------------------------------------------------------- reset_password
     if (action === "reset_password") {
       const userId = (body.userId ?? "").trim();
       const newTempPassword = body.newTempPassword ?? "";
-      if (!userId || newTempPassword.length < 6) {
-        return json({ error: "User and a new temporary password of at least 6 characters are required." }, 400);
+      if (!userId) {
+        return json({ error: "This person doesn't have a sign-in account yet." }, 400);
+      }
+      if (newTempPassword.length < MIN_PASSWORD_LENGTH) {
+        return json({ error: "The temporary password must be at least 6 characters." }, 400);
       }
       const { data: existing, error: getError } = await admin.auth.admin.getUserById(userId);
       if (getError || !existing?.user) {
