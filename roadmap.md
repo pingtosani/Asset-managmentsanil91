@@ -1,8 +1,8 @@
-# Remaining app pages
+# Region-based access control
 
-- [ ] Connect all navigation items to real pages.
-- [ ] Build Dashboard summaries and charts from masterasset.
-- [ ] Build four ticket workflows with asset search and ticket tracking.
-- [ ] Build Reports with ticket/asset summaries and CSV downloads.
-- [ ] Protect the entire app with sign-in and build the Users staff list with profiles stored in Supabase.
-- [ ] Test routes, data rules and central browser flows.
+- [ ] Add app-user access entries, assigned regions, and the three roles in Supabase.
+- [ ] Enforce active access and region scope on dashboard, assets, search, tickets, reports, and exports.
+- [ ] Add asset editing for Region Admins and Super Admins, and regional ticket approval.
+- [ ] Rebuild Users as a Super Admin-only access manager with name, email, role, regions, and Active.
+- [ ] Add a clear no-access screen and two-step account setup guidance.
+- [ ] Test access rules and verify the main browser flows.
