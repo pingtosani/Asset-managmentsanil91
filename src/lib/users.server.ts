@@ -107,6 +107,18 @@ export async function saveAppUser(supabase: Db, userId: string, input: SaveInput
       .maybeSingle();
     if (error || !data) throw new Error("The selected app user could not be found.");
     existing = data;
+  } else {
+    const { data, error } = await supabaseAdmin
+      .from("app_users")
+      .select("*")
+      .ilike("email", email)
+      .maybeSingle();
+    if (error) {
+      console.error(error);
+      throw new Error("Couldn't check whether this person already exists.");
+    }
+    existing = data;
+  }
     if (
       existing.role === "super_admin" &&
       existing.active &&
@@ -156,4 +168,32 @@ export async function saveAppUser(supabase: Db, userId: string, input: SaveInput
       .update({ full_name: input.fullName, email })
       .eq("id", saved.user_id);
   return mapUser(saved, regions);
+}
+
+export async function setAppUserRegions(
+  supabase: Db,
+  userId: string,
+  email: string,
+  regionNames: string[],
+) {
+  await requireSuperAdmin(supabase, userId);
+  const { data: row, error: rowError } = await supabaseAdmin
+    .from("app_users")
+    .select("id")
+    .ilike("email", email)
+    .maybeSingle();
+  if (rowError || !row) throw new Error("Couldn't find that app user.");
+  const regions = [...new Set(regionNames)].sort((a, b) => a.localeCompare(b));
+  const { error: deleteError } = await supabaseAdmin
+    .from("app_user_regions")
+    .delete()
+    .eq("app_user_id", row.id);
+  if (deleteError) throw new Error("Couldn't update this person's regions.");
+  if (regions.length > 0) {
+    const { error: regionError } = await supabaseAdmin
+      .from("app_user_regions")
+      .insert(regions.map((region_name) => ({ app_user_id: row.id, region_name })));
+    if (regionError) throw new Error("Couldn't update this person's regions.");
+  }
+  return regions;
 }

@@ -2,11 +2,13 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { UserPlus } from "lucide-react";
+import { KeyRound, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { getStaffDirectory, saveAppUser } from "@/lib/users.functions";
+import { callManageUser } from "@/lib/manage-user-client";
 import { ACCESS_ROLES, ROLE_LABELS, type AccessRole, type AppUserEntry } from "@/lib/access.shared";
 import { PageHeader, Panel, RouteError, ErrorBanner } from "@/components/page-bits";
+import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -57,19 +59,32 @@ export const Route = createFileRoute("/_authenticated/users")({
 type FormState = {
   fullName: string;
   email: string;
+  password: string;
   role: AccessRole;
   active: boolean;
   regions: string[];
 };
-const blank: FormState = { fullName: "", email: "", role: "user", active: true, regions: [] };
+const blank: FormState = {
+  fullName: "",
+  email: "",
+  password: "",
+  role: "user",
+  active: true,
+  regions: [],
+};
 
 function UsersPage() {
   const { data } = useSuspenseQuery(staffQuery);
   const queryClient = useQueryClient();
-  const save = useServerFn(saveAppUser);
-  const [editing, setEditing] = useState<AppUserEntry | null>(null);
+  const save = useServerFn(saveAppUser);  const [editing, setEditing] = useState<AppUserEntry | null>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(blank);
+  const [resetTarget, setResetTarget] = useState<AppUserEntry | null>(null);
+  const [resetPassword, setResetPassword] = useState("");
+  const createAccount = useMutation({
+    mutationFn: async (input: { username: string; password: string; role: AccessRole; regions: string[] }) =>
+      callManageUser({ action: "create", ...input }),
+  });
   const mutation = useMutation({
     mutationFn: save,
     onSuccess: () => {
@@ -77,6 +92,19 @@ function UsersPage() {
       void queryClient.invalidateQueries({ queryKey: ["my-access"] });
       setOpen(false);
       toast.success(editing ? "User access updated" : "User access added");
+    },
+  });
+  const resetMutation = useMutation({
+    mutationFn: (input: { userId: string; newTempPassword: string }) =>
+      callManageUser({
+        action: "reset_password",
+        userId: input.userId,
+        newTempPassword: input.newTempPassword,
+      }),
+    onSuccess: () => {
+      setResetTarget(null);
+      setResetPassword("");
+      toast.success("Temporary password set. Share it with the user securely.");
     },
   });
 
@@ -91,6 +119,7 @@ function UsersPage() {
     setForm({
       fullName: user.fullName,
       email: user.email,
+      password: "",
       role: user.role,
       active: user.active,
       regions: user.regions,
@@ -106,11 +135,31 @@ function UsersPage() {
         : current.regions.filter((item) => item !== region),
     }));
   }
-  function submit() {
+  async function submit() {
+    if (!editing && form.password.length < 6) {
+      toast.error("The temporary password must be at least 6 characters.");
+      return;
+    }
+    if (!editing) {
+      try {
+        await createAccount.mutateAsync({
+          username: form.fullName.trim(),
+          password: form.password,
+          role: form.role,
+          regions: form.role === "super_admin" ? [] : form.regions,
+        });
+      } catch (cause) {
+        toast.error(cause instanceof Error ? cause.message : "Couldn't create the user.");
+        return;
+      }
+    }
     mutation.mutate({
       data: {
         ...(editing ? { id: editing.id } : {}),
-        ...form,
+        fullName: form.fullName,
+        email: editing ? form.email : `${form.fullName.trim().toLowerCase()}@app.local`,
+        role: form.role,
+        active: form.active,
         regions: form.role === "super_admin" ? [] : form.regions,
       },
     });
@@ -127,16 +176,12 @@ function UsersPage() {
           </Button>
         }
       />
-      <Panel title="Two steps for each person" className="mb-4">
-        <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-          <li>
-            They create a sign-in account from the app’s Create account screen. Passwords are never
-            managed here.
-          </li>
-          <li>
-            Add that same email below, choose a role and regions, and keep Active switched on.
-          </li>
-        </ol>
+      <Panel title="Creating a user" className="mb-4">
+        <p className="text-sm text-muted-foreground">
+          Pick a username, a role and a temporary password. Their sign-in email becomes{" "}
+          <span className="font-medium">username@app.local</span>, and they must set their own
+          password at first sign-in. Passwords are never stored in the app database.
+        </p>
       </Panel>
       <Panel>
         <div className="overflow-x-auto">
@@ -179,9 +224,22 @@ function UsersPage() {
                     </Badge>
                   </td>
                   <td className="p-2">
-                    <Button size="sm" variant="outline" onClick={() => openEdit(user)}>
-                      Edit
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="outline" onClick={() => openEdit(user)}>
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setResetTarget(user);
+                          setResetPassword("");
+                          resetMutation.reset();
+                        }}
+                      >
+                        <KeyRound className="size-3.5" /> Reset Password
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -195,8 +253,9 @@ function UsersPage() {
           <DialogHeader>
             <DialogTitle>{editing ? "Edit user access" : "Add user access"}</DialogTitle>
             <DialogDescription>
-              Use the same email as the person’s sign-in account. This does not create an account or
-              password.
+              {editing
+                ? "Update this person's name, role, regions and active status."
+                : "The username becomes their sign-in email (username@app.local). They'll set their own password at first sign-in."}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -206,26 +265,62 @@ function UsersPage() {
               submit();
             }}
           >
-            <div className="space-y-2">
-              <Label htmlFor="access-name">Name</Label>
-              <Input
-                id="access-name"
-                required
-                maxLength={120}
-                value={form.fullName}
-                onChange={(event) => setForm({ ...form, fullName: event.target.value })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="access-email">Email</Label>
-              <Input
-                id="access-email"
-                required
-                type="email"
-                value={form.email}
-                onChange={(event) => setForm({ ...form, email: event.target.value })}
-              />
-            </div>
+            {!editing && (
+              <div className="space-y-2">
+                <Label htmlFor="access-username">Username</Label>
+                <Input
+                  id="access-username"
+                  required
+                  autoCapitalize="none"
+                  value={form.fullName}
+                  onChange={(event) => setForm({ ...form, fullName: event.target.value })}
+                />
+                {form.fullName.trim() ? (
+                  <p className="text-xs text-muted-foreground">
+                    Sign-in email: {form.fullName.trim().toLowerCase()}@app.local
+                  </p>
+                ) : null}
+              </div>
+            )}
+            {editing && (
+              <div className="space-y-2">
+                <Label htmlFor="access-name">Name</Label>
+                <Input
+                  id="access-name"
+                  required
+                  maxLength={120}
+                  value={form.fullName}
+                  onChange={(event) => setForm({ ...form, fullName: event.target.value })}
+                />
+              </div>
+            )}
+            {!editing && (
+              <div className="space-y-2">
+                <Label htmlFor="access-temp-password">Temporary Password</Label>
+                <PasswordInput
+                  id="access-temp-password"
+                  value={form.password}
+                  onValueChange={(password) => setForm({ ...form, password })}
+                  autoComplete="new-password"
+                />
+                <p className="text-xs text-muted-foreground">
+                  At least 6 characters. The user must replace it with their own password at first
+                  sign-in.
+                </p>
+              </div>
+            )}
+            {editing && (
+              <div className="space-y-2">
+                <Label htmlFor="access-email">Email</Label>
+                <Input
+                  id="access-email"
+                  required
+                  type="email"
+                  value={form.email}
+                  onChange={(event) => setForm({ ...form, email: event.target.value })}
+                />
+              </div>
+            )}
             <div className="space-y-2">
               <Label>Role</Label>
               <Select
@@ -299,6 +394,61 @@ function UsersPage() {
             ) : null}
             <Button className="w-full" disabled={mutation.isPending}>
               {mutation.isPending ? "Saving…" : editing ? "Save changes" : "Add access"}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={resetTarget !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setResetTarget(null);
+            setResetPassword("");
+            resetMutation.reset();
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reset password</DialogTitle>
+            <DialogDescription>
+              Set a new temporary password for {resetTarget?.fullName}. They'll be asked to choose
+              their own password the next time they sign in.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (resetTarget) {
+                resetMutation.mutate({
+                  userId: resetTarget.userId,
+                  newTempPassword: resetPassword,
+                });
+              }
+            }}
+          >
+            <div className="space-y-2">
+              <Label htmlFor="reset-password">New temporary password</Label>
+              <PasswordInput
+                id="reset-password"
+                value={resetPassword}
+                onValueChange={setResetPassword}
+                autoComplete="new-password"
+              />
+            </div>
+            {resetMutation.error ? (
+              <ErrorBanner
+                message={
+                  resetMutation.error instanceof Error
+                    ? resetMutation.error.message
+                    : "Couldn't reset the password."
+                }
+              />
+            ) : null}
+            <Button className="w-full" disabled={resetMutation.isPending}>
+              {resetMutation.isPending ? "Saving…" : "Set temporary password"}
             </Button>
           </form>
         </DialogContent>

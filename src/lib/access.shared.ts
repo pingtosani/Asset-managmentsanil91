@@ -30,6 +30,23 @@ export type AppUserEntry = {
   createdAt: string;
 };
 
+export type AuthUserLike = {
+  email?: string | null;
+  user_metadata?: Record<string, unknown> | null;
+};
+
+export function isSuperAdminUser(user: AuthUserLike | null | undefined) {
+  if (!user) return false;
+  if ((user.email ?? "").toLowerCase() === "admin@app.local") return true;
+  const metaRole = (user.user_metadata ?? {})["role"];
+  return typeof metaRole === "string" && metaRole === "super_admin";
+}
+
+export function mustSetPassword(user: AuthUserLike | null | undefined) {
+  if (!user) return false;
+  return (user.user_metadata ?? {})["must_change_password"] === true && !isSuperAdminUser(user);
+}
+
 export const NO_ACCESS_MESSAGE =
   "No access yet. Ask a Super Admin to add your email and assign your regions.";
 
