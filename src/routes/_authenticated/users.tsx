@@ -76,24 +76,44 @@ const blank: FormState = {
 function UsersPage() {
   const { data } = useSuspenseQuery(staffQuery);
   const queryClient = useQueryClient();
-  const save = useServerFn(saveAppUser);  const [editing, setEditing] = useState<AppUserEntry | null>(null);
+  const save = useServerFn(saveAppUser);
+  const [editing, setEditing] = useState<AppUserEntry | null>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(blank);
   const [resetTarget, setResetTarget] = useState<AppUserEntry | null>(null);
   const [resetPassword, setResetPassword] = useState("");
+
+  function refreshUsers() {
+    void queryClient.invalidateQueries({ queryKey: ["staff"] });
+    void queryClient.invalidateQueries({ queryKey: ["my-access"] });
+  }
+
+  // Create: the manage-user edge function creates the sign-in account AND the app_users
+  // row (with regions) in one step, so no second save call is needed.
   const createAccount = useMutation({
-    mutationFn: async (input: { username: string; password: string; role: AccessRole; regions: string[] }) =>
-      callManageUser({ action: "create", ...input }),
+    mutationFn: (input: {
+      username: string;
+      password: string;
+      role: AccessRole;
+      regions: string[];
+    }) => callManageUser({ action: "create", ...input }),
+    onSuccess: () => {
+      refreshUsers();
+      setOpen(false);
+      toast.success("User created. Share the temporary password securely.");
+    },
   });
+
+  // Edit: name, email, role, regions and active status.
   const mutation = useMutation({
     mutationFn: save,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["staff"] });
-      void queryClient.invalidateQueries({ queryKey: ["my-access"] });
+      refreshUsers();
       setOpen(false);
-      toast.success(editing ? "User access updated" : "User access added");
+      toast.success("User access updated");
     },
   });
+
   const resetMutation = useMutation({
     mutationFn: (input: { userId: string; newTempPassword: string }) =>
       callManageUser({
@@ -108,10 +128,14 @@ function UsersPage() {
     },
   });
 
+  const formError = editing ? mutation.error : createAccount.error;
+  const formPending = editing ? mutation.isPending : createAccount.isPending;
+
   function openAdd() {
     setEditing(null);
     setForm(blank);
     mutation.reset();
+    createAccount.reset();
     setOpen(true);
   }
   function openEdit(user: AppUserEntry) {
@@ -125,6 +149,7 @@ function UsersPage() {
       regions: user.regions,
     });
     mutation.reset();
+    createAccount.reset();
     setOpen(true);
   }
   function toggleRegion(region: string, checked: boolean) {
@@ -135,32 +160,34 @@ function UsersPage() {
         : current.regions.filter((item) => item !== region),
     }));
   }
-  async function submit() {
-    if (!editing && form.password.length < 6) {
-      toast.error("The temporary password must be at least 6 characters.");
-      return;
-    }
+  function submit() {
+    const regions = form.role === "super_admin" ? [] : form.regions;
     if (!editing) {
-      try {
-        await createAccount.mutateAsync({
-          username: form.fullName.trim(),
-          password: form.password,
-          role: form.role,
-          regions: form.role === "super_admin" ? [] : form.regions,
-        });
-      } catch (cause) {
-        toast.error(cause instanceof Error ? cause.message : "Couldn't create the user.");
+      if (form.password.length < 6) {
+        toast.error("The temporary password must be at least 6 characters.");
         return;
       }
+      // Check before creating the account so a failed validation can't leave one behind.
+      if (form.role !== "super_admin" && regions.length === 0) {
+        toast.error("Assign at least one region.");
+        return;
+      }
+      createAccount.mutate({
+        username: form.fullName.trim(),
+        password: form.password,
+        role: form.role,
+        regions,
+      });
+      return;
     }
     mutation.mutate({
       data: {
-        ...(editing ? { id: editing.id } : {}),
+        id: editing.id,
         fullName: form.fullName,
-        email: editing ? form.email : `${form.fullName.trim().toLowerCase()}@app.local`,
+        email: form.email,
         role: form.role,
         active: form.active,
-        regions: form.role === "super_admin" ? [] : form.regions,
+        regions,
       },
     });
   }
@@ -231,6 +258,12 @@ function UsersPage() {
                       <Button
                         size="sm"
                         variant="outline"
+                        disabled={!user.userId}
+                        title={
+                          user.userId
+                            ? undefined
+                            : "This person has no sign-in account yet. Create one first."
+                        }
                         onClick={() => {
                           setResetTarget(user);
                           setResetPassword("");
@@ -272,6 +305,9 @@ function UsersPage() {
                   id="access-username"
                   required
                   autoCapitalize="none"
+                  autoComplete="off"
+                  pattern="[A-Za-z0-9._\-]{2,64}"
+                  title="2–64 characters: letters, numbers, dots, dashes or underscores"
                   value={form.fullName}
                   onChange={(event) => setForm({ ...form, fullName: event.target.value })}
                 />
@@ -279,7 +315,11 @@ function UsersPage() {
                   <p className="text-xs text-muted-foreground">
                     Sign-in email: {form.fullName.trim().toLowerCase()}@app.local
                   </p>
-                ) : null}
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Letters, numbers, dots, dashes and underscores only.
+                  </p>
+                )}
               </div>
             )}
             {editing && (
@@ -370,30 +410,30 @@ function UsersPage() {
                 </div>
               </fieldset>
             ) : null}
-            <div className="flex items-center justify-between rounded-md border p-3">
-              <div>
-                <Label htmlFor="access-active">Active</Label>
-                <p className="text-xs text-muted-foreground">
-                  Inactive people cannot open app data.
-                </p>
+            {editing && (
+              <div className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <Label htmlFor="access-active">Active</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Inactive people cannot open app data.
+                  </p>
+                </div>
+                <Switch
+                  id="access-active"
+                  checked={form.active}
+                  onCheckedChange={(active) => setForm({ ...form, active })}
+                />
               </div>
-              <Switch
-                id="access-active"
-                checked={form.active}
-                onCheckedChange={(active) => setForm({ ...form, active })}
-              />
-            </div>
-            {mutation.error ? (
+            )}
+            {formError ? (
               <ErrorBanner
                 message={
-                  mutation.error instanceof Error
-                    ? mutation.error.message
-                    : "Couldn't save user access."
+                  formError instanceof Error ? formError.message : "Couldn't save user access."
                 }
               />
             ) : null}
-            <Button className="w-full" disabled={mutation.isPending}>
-              {mutation.isPending ? "Saving…" : editing ? "Save changes" : "Add access"}
+            <Button className="w-full" disabled={formPending}>
+              {formPending ? "Saving…" : editing ? "Save changes" : "Create user"}
             </Button>
           </form>
         </DialogContent>
@@ -421,7 +461,7 @@ function UsersPage() {
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              if (resetTarget) {
+              if (resetTarget?.userId) {
                 resetMutation.mutate({
                   userId: resetTarget.userId,
                   newTempPassword: resetPassword,
@@ -437,6 +477,7 @@ function UsersPage() {
                 onValueChange={setResetPassword}
                 autoComplete="new-password"
               />
+              <p className="text-xs text-muted-foreground">At least 6 characters.</p>
             </div>
             {resetMutation.error ? (
               <ErrorBanner
