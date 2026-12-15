@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, Package } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Package } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { mustSetPassword } from "@/lib/access.shared";
 import { PasswordInput } from "@/components/password-input";
@@ -10,11 +10,16 @@ import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(search["passwordChanged"] === "1" || search["passwordChanged"] === true
+      ? { passwordChanged: true as const }
+      : {}),
+  }),
   beforeLoad: async () => {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (user) throw redirect({ to: "/" });
+    if (user) throw redirect({ to: mustSetPassword(user) ? "/set-password" : "/" });
   },
   head: () => ({
     meta: [
@@ -32,8 +37,17 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+function signInErrorMessage(cause: unknown) {
+  const message = cause instanceof Error ? cause.message : "";
+  if (/invalid login credentials/i.test(message)) return "Invalid username or password.";
+  if (/email not confirmed/i.test(message))
+    return "This account is not confirmed. Ask your Super Admin to reset its password.";
+  return message || "Couldn't sign in. Check your username and password.";
+}
+
 function AuthPage() {
   const navigate = useNavigate();
+  const search = Route.useSearch();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -49,14 +63,13 @@ function AuthPage() {
       if (signInError) throw signInError;
       const {
         data: { user },
+        error: userError,
       } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      if (!user) throw new Error("Your session couldn't be started. Please try again.");
       await navigate({ to: mustSetPassword(user) ? "/set-password" : "/", replace: true });
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Couldn't sign in. Check your username and password.",
-      );
+      setError(signInErrorMessage(cause));
       setBusy(false);
     }
   }
@@ -74,6 +87,15 @@ function AuthPage() {
           </p>
         </div>
         <section className="rounded-xl border bg-card p-6 shadow-sm">
+          {search.passwordChanged ? (
+            <div
+              role="status"
+              className="mb-4 flex gap-2 rounded-md bg-primary/10 p-3 text-sm font-medium text-primary"
+            >
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+              Password changed successfully. Please sign in with your new password.
+            </div>
+          ) : null}
           <form className="space-y-4" onSubmit={submit}>
             <div className="space-y-2">
               <Label htmlFor="username">Username</Label>
@@ -116,4 +138,3 @@ function AuthPage() {
     </main>
   );
 }
-

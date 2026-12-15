@@ -7,11 +7,13 @@ export function PasswordInput({
   value,
   onValueChange,
   autoComplete,
+  minLength = 6,
 }: {
   id: string;
   value: string;
   onValueChange: (value: string) => void;
   autoComplete?: string;
+  minLength?: number;
 }) {
   const [visible, setVisible] = useState(false);
   return (

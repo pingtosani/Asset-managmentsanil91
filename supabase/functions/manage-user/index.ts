@@ -124,6 +124,7 @@ Deno.serve(async (req: Request) => {
         email: newEmail,
         password,
         email_confirm: true,
+        ban_duration: "none",
         user_metadata: { username, role, must_change_password: true },
         // Trusted copy of the role: only the service-role key can write app_metadata.
         app_metadata: { role },

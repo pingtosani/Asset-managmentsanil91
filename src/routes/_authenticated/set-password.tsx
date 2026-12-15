@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, KeyRound, Package } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, Check, Circle, KeyRound, Package } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { mustSetPassword } from "@/lib/access.shared";
+import { passwordMeetsRules, passwordRuleStatus } from "@/lib/password-rules";
 import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/_authenticated/set-password")({
@@ -24,6 +25,13 @@ export const Route = createFileRoute("/_authenticated/set-password")({
         name: "description",
         content: "Choose a new password to continue to your asset management workspace.",
       },
+      { property: "og:title", content: "Set your new password — Asset Management System" },
+      {
+        property: "og:description",
+        content: "Choose a secure password, then sign in again to open your workspace.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: SetPasswordPage,
@@ -31,14 +39,22 @@ export const Route = createFileRoute("/_authenticated/set-password")({
 
 function SetPasswordPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const rules = passwordRuleStatus(newPassword);
+  const passwordsMatch = newPassword.length > 0 && newPassword === confirmPassword;
+  const canSubmit = passwordMeetsRules(newPassword) && passwordsMatch && !busy;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (newPassword !== confirmPassword) {
+    if (!passwordMeetsRules(newPassword)) {
+      setError("Meet every password requirement before continuing.");
+      return;
+    }
+    if (!passwordsMatch) {
       setError("Passwords don't match. Re-enter them and try again.");
       return;
     }
@@ -50,8 +66,11 @@ function SetPasswordPage() {
         data: { must_change_password: false },
       });
       if (updateError) throw updateError;
-      await supabase.auth.refreshSession();
-      await navigate({ to: "/", replace: true });
+      await queryClient.cancelQueries();
+      queryClient.clear();
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) throw signOutError;
+      await navigate({ to: "/auth", search: { passwordChanged: true }, replace: true });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Couldn't update your password.");
       setBusy(false);
@@ -79,8 +98,20 @@ function SetPasswordPage() {
                 value={newPassword}
                 onValueChange={setNewPassword}
                 autoComplete="new-password"
+                minLength={8}
               />
             </div>
+            <ul aria-label="Password requirements" className="space-y-1.5 text-xs">
+              {rules.map((rule) => (
+                <li
+                  key={rule.id}
+                  className={rule.met ? "flex items-center gap-2 text-primary" : "flex items-center gap-2 text-muted-foreground"}
+                >
+                  {rule.met ? <Check className="size-3.5" /> : <Circle className="size-3" />}
+                  {rule.label}
+                </li>
+              ))}
+            </ul>
             <div className="space-y-2">
               <Label htmlFor="confirm-password">Confirm New Password</Label>
               <PasswordInput
@@ -88,9 +119,12 @@ function SetPasswordPage() {
                 value={confirmPassword}
                 onValueChange={setConfirmPassword}
                 autoComplete="new-password"
+                minLength={8}
               />
-              {newPassword && confirmPassword && newPassword !== confirmPassword ? (
-                <p className="text-xs text-destructive">Passwords don't match yet.</p>
+              {confirmPassword ? (
+                <p className={`text-xs ${passwordsMatch ? "text-primary" : "text-destructive"}`}>
+                  {passwordsMatch ? "Passwords match." : "Passwords don't match yet."}
+                </p>
               ) : null}
             </div>
             {error && (
@@ -102,8 +136,8 @@ function SetPasswordPage() {
                 {error}
               </div>
             )}
-            <Button className="w-full" disabled={busy}>
-              {busy ? "Saving…" : "Save & Continue"}
+            <Button className="w-full" disabled={!canSubmit}>
+              {busy ? "Saving…" : "Save New Password"}
             </Button>
           </form>
         </section>

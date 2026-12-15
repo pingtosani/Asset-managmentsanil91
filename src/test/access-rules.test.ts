@@ -49,13 +49,13 @@ describe("password setup rules", () => {
     expect(mustSetPassword({ user_metadata: {} })).toBe(false);
   });
 
-  it("does not force the Super Admin to change a temporary password", () => {
+  it("also forces a Super Admin to change a temporary password", () => {
     const admin = {
       email: "admin@app.local",
       user_metadata: { must_change_password: true },
     };
     expect(isSuperAdminUser(admin)).toBe(true);
-    expect(mustSetPassword(admin)).toBe(false);
+    expect(mustSetPassword(admin)).toBe(true);
   });
 
   it("recognizes a Super Admin from trusted role metadata", () => {

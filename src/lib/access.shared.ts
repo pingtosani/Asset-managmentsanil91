@@ -44,7 +44,7 @@ export function isSuperAdminUser(user: AuthUserLike | null | undefined) {
 
 export function mustSetPassword(user: AuthUserLike | null | undefined) {
   if (!user) return false;
-  return (user.user_metadata ?? {})["must_change_password"] === true && !isSuperAdminUser(user);
+  return (user.user_metadata ?? {})["must_change_password"] === true;
 }
 
 export const NO_ACCESS_MESSAGE =

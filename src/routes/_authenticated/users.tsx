@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { KeyRound, UserPlus } from "lucide-react";
+import { KeyRound, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { getStaffDirectory, saveAppUser } from "@/lib/users.functions";
 import { callManageUser } from "@/lib/manage-user-client";
@@ -82,6 +82,7 @@ function UsersPage() {
   const [form, setForm] = useState<FormState>(blank);
   const [resetTarget, setResetTarget] = useState<AppUserEntry | null>(null);
   const [resetPassword, setResetPassword] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<AppUserEntry | null>(null);
 
   function refreshUsers() {
     void queryClient.invalidateQueries({ queryKey: ["staff"] });
@@ -125,6 +126,15 @@ function UsersPage() {
       setResetTarget(null);
       setResetPassword("");
       toast.success("Temporary password set. Share it with the user securely.");
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (userId: string) => callManageUser({ action: "delete", userId }),
+    onSuccess: () => {
+      refreshUsers();
+      setDeleteTarget(null);
+      toast.success("Account deleted permanently.");
     },
   });
 
@@ -215,8 +225,7 @@ function UsersPage() {
           <table className="w-full text-sm">
             <thead className="text-left text-muted-foreground">
               <tr>
-                <th className="p-2">Name</th>
-                <th className="p-2">Email</th>
+                <th className="p-2">Name / Username</th>
                 <th className="p-2">Role</th>
                 <th className="p-2">Regions</th>
                 <th className="p-2">Sign-in account</th>
@@ -233,7 +242,6 @@ function UsersPage() {
                     {user.fullName}
                     {user.userId === data.currentUserId ? " (you)" : ""}
                   </td>
-                  <td className="p-2">{user.email}</td>
                   <td className="p-2 whitespace-nowrap">{ROLE_LABELS[user.role]}</td>
                   <td className="max-w-72 p-2" title={user.regions.join(", ")}>
                     {user.role === "super_admin"
@@ -272,6 +280,18 @@ function UsersPage() {
                       >
                         <KeyRound className="size-3.5" /> Reset Password
                       </Button>
+                      {user.userId && user.userId !== data.currentUserId ? (
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => {
+                            setDeleteTarget(user);
+                            deleteMutation.reset();
+                          }}
+                        >
+                          <Trash2 className="size-3.5" /> Delete Account
+                        </Button>
+                      ) : null}
                     </div>
                   </td>
                 </tr>
@@ -300,7 +320,7 @@ function UsersPage() {
           >
             {!editing && (
               <div className="space-y-2">
-                <Label htmlFor="access-username">Username</Label>
+                <Label htmlFor="access-username">Name (username)</Label>
                 <Input
                   id="access-username"
                   required
@@ -324,7 +344,7 @@ function UsersPage() {
             )}
             {editing && (
               <div className="space-y-2">
-                <Label htmlFor="access-name">Name</Label>
+                <Label htmlFor="access-name">Name (username)</Label>
                 <Input
                   id="access-name"
                   required
@@ -347,18 +367,6 @@ function UsersPage() {
                   At least 6 characters. The user must replace it with their own password at first
                   sign-in.
                 </p>
-              </div>
-            )}
-            {editing && (
-              <div className="space-y-2">
-                <Label htmlFor="access-email">Email</Label>
-                <Input
-                  id="access-email"
-                  required
-                  type="email"
-                  value={form.email}
-                  onChange={(event) => setForm({ ...form, email: event.target.value })}
-                />
               </div>
             )}
             <div className="space-y-2">
