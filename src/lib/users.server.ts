@@ -119,20 +119,19 @@ export async function saveAppUser(supabase: Db, userId: string, input: SaveInput
     }
     existing = data;
   }
-    if (
-      existing.role === "super_admin" &&
-      existing.active &&
-      (input.role !== "super_admin" || !input.active)
-    ) {
-      const { count, error: countError } = await supabaseAdmin
-        .from("app_users")
-        .select("id", { count: "exact", head: true })
-        .eq("role", "super_admin")
-        .eq("active", true)
-        .neq("id", existing.id);
-      if (countError || (count ?? 0) === 0)
-        throw new Error("Keep at least one active Super Admin.");
-    }
+  if (
+    existing &&
+    existing.role === "super_admin" &&
+    existing.active &&
+    (input.role !== "super_admin" || !input.active)
+  ) {
+    const { count, error: countError } = await supabaseAdmin
+      .from("app_users")
+      .select("id", { count: "exact", head: true })
+      .eq("role", "super_admin")
+      .eq("active", true)
+      .neq("id", existing.id);
+    if (countError || (count ?? 0) === 0) throw new Error("Keep at least one active Super Admin.");
   }
 
   const values = {

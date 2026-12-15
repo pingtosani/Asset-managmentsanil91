@@ -1,8 +1,7 @@
-# Region-based access control
+# Super Admin account provisioning
 
-- [x] Add app-user access entries, assigned regions, and the three roles in Supabase.
-- [x] Enforce active access and region scope on dashboard, assets, search, tickets, reports, and exports.
-- [x] Add asset editing for Region Admins and Super Admins, and regional ticket approval.
-- [x] Rebuild Users as a Super Admin-only access manager with name, email, role, regions, and Active.
-- [x] Add a clear no-access screen and two-step account setup guidance.
-- [x] Test access rules and verify the main browser flows.
+- [x] Add username, role, regions, and temporary-password creation for Super Admins.
+- [x] Add temporary-password resets and mandatory first-login password changes.
+- [x] Limit sign-in to username and password, with no self-service sign-up or reset.
+- [x] Fix the Users page build error and verify the account lifecycle in the browser.
+- [x] Remove temporary test accounts and confirm final checks.
