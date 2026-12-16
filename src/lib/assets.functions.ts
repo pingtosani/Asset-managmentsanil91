@@ -1,6 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { querySchema, updateAssetSchema } from "./assets.shared";
+import {
+  createAssetSchema,
+  deleteAssetSchema,
+  querySchema,
+  updateAssetSchema,
+} from "./assets.shared";
 
 export const getAssetPage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -35,4 +40,22 @@ export const updateAsset = createServerFn({ method: "POST" })
     const { requireAccess } = await import("./access.server");
     const { updateAsset: save } = await import("./assets.server");
     return save(data, await requireAccess(context.supabase, context.userId));
+  });
+
+export const createAsset = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value) => createAssetSchema.parse(value))
+  .handler(async ({ data, context }) => {
+    const { requireAccess } = await import("./access.server");
+    const { createAsset: create } = await import("./assets.server");
+    return create(data, await requireAccess(context.supabase, context.userId));
+  });
+
+export const deleteAsset = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value) => deleteAssetSchema.parse(value))
+  .handler(async ({ data, context }) => {
+    const { requireAccess } = await import("./access.server");
+    const { deleteAsset: remove } = await import("./assets.server");
+    return remove(data.id, await requireAccess(context.supabase, context.userId));
   });

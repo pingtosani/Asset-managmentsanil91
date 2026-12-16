@@ -58,6 +58,47 @@ export const VISIBLE_COLUMNS = [
 ] as const;
 export const HIDDEN_FIELDS = ["zscaler_password"];
 
+export const ASSET_SCOPES = ["active", "retired"] as const;
+export type AssetScope = (typeof ASSET_SCOPES)[number];
+export const ASSET_STATUSES = ["In Use", "In Stock", "Retired", "Not Physically Found"] as const;
+export const RETIRED_STATUS = "Retired";
+export const STOCK_REGION = "STOCK ROOM";
+
+type StatusSource = {
+  asset_status?: unknown;
+  physically_available?: unknown;
+  region_name?: unknown;
+};
+const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
+/** Most rows have no stored status, so the shown status falls back to what the row implies. */
+export function effectiveStatus(row: StatusSource): string {
+  const explicit = text(row.asset_status);
+  if (explicit) return explicit;
+  if (text(row.physically_available).toUpperCase() === "NO") return "Not Physically Found";
+  if (text(row.region_name).toUpperCase() === STOCK_REGION) return "In Stock";
+  return "In Use";
+}
+
+export function isRetired(row: StatusSource) {
+  return text(row.asset_status) === RETIRED_STATUS;
+}
+
+export type StatusTone = "green" | "yellow" | "red" | "neutral";
+export function statusTone(status: string | null | undefined): StatusTone {
+  switch ((status ?? "").trim().toLowerCase()) {
+    case "in use":
+      return "green";
+    case "in stock":
+      return "yellow";
+    case "retired":
+    case "not physically found":
+      return "red";
+    default:
+      return "neutral";
+  }
+}
+
 export const querySchema = z.object({
   page: z.number().int().min(1).default(1),
   pageSize: z
@@ -69,6 +110,7 @@ export const querySchema = z.object({
   filters: z.record(z.string(), z.string()).default({}),
   sortBy: z.string().default("id"),
   sortDir: z.enum(["asc", "desc"]).default("asc"),
+  scope: z.enum(ASSET_SCOPES).default("active"),
 });
 export type AssetQuery = z.infer<typeof querySchema>;
 export type AssetRow = Record<string, string | number | null>;
@@ -80,3 +122,9 @@ export const updateAssetSchema = z.object({
     .refine((value) => Object.keys(value).length > 0, "Make at least one change."),
 });
 export type UpdateAssetInput = z.infer<typeof updateAssetSchema>;
+
+export const createAssetSchema = z.object({
+  values: z.record(z.string(), z.string().max(2000).nullable()),
+});
+export type CreateAssetInput = z.infer<typeof createAssetSchema>;
+export const deleteAssetSchema = z.object({ id: z.number().int().positive() });

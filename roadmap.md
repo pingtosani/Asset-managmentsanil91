@@ -1,9 +1,7 @@
-# Super Admin account lifecycle
+# Four upgrades: users, statuses and E-Waste, asset CRUD and master data, report exports
 
-- [x] Add username, role, regions, and temporary-password creation for Super Admins.
-- [x] Add temporary-password resets and mandatory first-login password changes.
-- [x] Limit sign-in to username and password, with no self-service sign-up or reset.
-- [ ] Normalize usernames case-insensitively and keep email implementation details out of user management.
-- [ ] Add confirmed account creation, clean password resets, and permanent account deletion.
-- [ ] Enforce the five new-password rules, then sign users out and show a success message.
-- [ ] Test the rules and verify create, reset, case-insensitive login, forced re-login, and deletion in the browser.
+- [ ] Users: delete accounts (with confirmation, not your own), keep temporary-password create/reset and forced password change in sync.
+- [ ] Status colours, E-Waste tab, Retired assets excluded from active counts, approved Asset Deletion tickets retire the asset.
+- [ ] Add / edit / delete assets, Master Data tab (branches, employees, asset types) and dropdowns in asset and ticket forms.
+- [ ] Reports: CSV exports for active assets, E-Waste assets, branch-wise summary and filtered tickets.
+- [ ] Tests and browser checks for all four.

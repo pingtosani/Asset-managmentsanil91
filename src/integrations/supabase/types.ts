@@ -84,6 +84,87 @@ export type Database = {
         }
         Relationships: []
       }
+      asset_types: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      branches: {
+        Row: {
+          branch_id: string
+          branch_name: string
+          created_at: string
+          id: string
+          region_name: string | null
+          state: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id: string
+          branch_name: string
+          created_at?: string
+          id?: string
+          region_name?: string | null
+          state?: string | null
+          updated_at?: string
+        }
+        Update: {
+          branch_id?: string
+          branch_name?: string
+          created_at?: string
+          id?: string
+          region_name?: string | null
+          state?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      employees: {
+        Row: {
+          created_at: string
+          department: string | null
+          employee_id: string
+          employee_name: string
+          id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          department?: string | null
+          employee_id: string
+          employee_name: string
+          id?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          department?: string | null
+          employee_id?: string
+          employee_name?: string
+          id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       masterasset: {
         Row: {
           accops_key: string | null
