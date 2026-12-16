@@ -54,6 +54,7 @@ export type Database = {
           email: string
           full_name: string
           id: string
+          must_change_password: boolean
           role: Database["public"]["Enums"]["app_access_role"]
           updated_at: string
           user_id: string | null
@@ -65,6 +66,7 @@ export type Database = {
           email: string
           full_name: string
           id?: string
+          must_change_password?: boolean
           role?: Database["public"]["Enums"]["app_access_role"]
           updated_at?: string
           user_id?: string | null
@@ -75,6 +77,7 @@ export type Database = {
           email?: string
           full_name?: string
           id?: string
+          must_change_password?: boolean
           role?: Database["public"]["Enums"]["app_access_role"]
           updated_at?: string
           user_id?: string | null
@@ -104,7 +107,7 @@ export type Database = {
           gkid_far: string | null
           host_mac_id: string | null
           host_name: string | null
-          id: number | null
+          id: number
           imei_number: string | null
           make: string | null
           managed_by: string | null
@@ -154,7 +157,7 @@ export type Database = {
           gkid_far?: string | null
           host_mac_id?: string | null
           host_name?: string | null
-          id?: number | null
+          id: number
           imei_number?: string | null
           make?: string | null
           managed_by?: string | null
@@ -203,7 +206,7 @@ export type Database = {
           gkid_far?: string | null
           host_mac_id?: string | null
           host_name?: string | null
-          id?: number | null
+          id?: number
           imei_number?: string | null
           make?: string | null
           managed_by?: string | null
@@ -344,12 +347,24 @@ export type Database = {
         Args: { _region: string; _user_id: string }
         Returns: boolean
       }
+      get_asset_dashboard_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_asset_filter_options: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
         Returns: boolean
+      }
+      mark_password_changed: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
       }
     }
     Enums: {
