@@ -37,10 +37,10 @@ function Dashboard() {
     <>
       <PageHeader title="Asset Overview" subtitle="Live summary for every region you can access." />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <StatCard label="Total assets" value={data.total} />
-        <StatCard label="Physically available" value={data.available} />
+        <StatCard label="Active assets" value={data.total} />
+        <StatCard label="In use" value={data.inUse} />
+        <StatCard label="In stock" value={data.inStock} />
         <StatCard label="Not physically found" value={data.notFound} />
-        <StatCard label="Availability unrecorded" value={data.unrecorded} />
         <StatCard label="Older than 6 years" value={data.olderThanSixYears} />
         <StatCard label="Branches" value={data.branches} />
       </div>
