@@ -79,6 +79,7 @@ function UsersPage() {
   const save = useServerFn(saveAppUser);
   const [editing, setEditing] = useState<AppUserEntry | null>(null);
   const [open, setOpen] = useState(false);
+  const [googleAccess, setGoogleAccess] = useState(false);
   const [form, setForm] = useState<FormState>(blank);
   const [resetTarget, setResetTarget] = useState<AppUserEntry | null>(null);
   const [resetPassword, setResetPassword] = useState("");
@@ -138,11 +139,12 @@ function UsersPage() {
     },
   });
 
-  const formError = editing ? mutation.error : createAccount.error;
-  const formPending = editing ? mutation.isPending : createAccount.isPending;
+  const formError = editing || googleAccess ? mutation.error : createAccount.error;
+  const formPending = editing || googleAccess ? mutation.isPending : createAccount.isPending;
 
   function openAdd() {
     setEditing(null);
+    setGoogleAccess(false);
     setForm(blank);
     mutation.reset();
     createAccount.reset();
@@ -150,6 +152,7 @@ function UsersPage() {
   }
   function openEdit(user: AppUserEntry) {
     setEditing(user);
+    setGoogleAccess(!user.email.endsWith("@app.local"));
     setForm({
       fullName: user.fullName,
       email: user.email,
@@ -172,7 +175,7 @@ function UsersPage() {
   }
   function submit() {
     const regions = form.role === "super_admin" ? [] : form.regions;
-    if (!editing) {
+    if (!editing && !googleAccess) {
       if (form.password.length < 6) {
         toast.error("The temporary password must be at least 6 characters.");
         return;
@@ -192,7 +195,7 @@ function UsersPage() {
     }
     mutation.mutate({
       data: {
-        id: editing.id,
+        ...(editing ? { id: editing.id } : {}),
         fullName: form.fullName,
         email: form.email,
         role: form.role,
@@ -208,16 +211,29 @@ function UsersPage() {
         title="Users"
         subtitle={`${data.users.length} people with app access`}
         actions={
-          <Button onClick={openAdd}>
-            <UserPlus className="size-4" /> Add person
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                openAdd();
+                setGoogleAccess(true);
+              }}
+            >
+              Authorize Google user
+            </Button>
+            <Button onClick={openAdd}>
+              <UserPlus className="size-4" /> Add person
+            </Button>
+          </div>
         }
       />
       <Panel title="Creating a user" className="mb-4">
         <p className="text-sm text-muted-foreground">
           Pick a username, a role and a temporary password. Their sign-in email becomes{" "}
           <span className="font-medium">username@app.local</span>, and they must set their own
-          password at first sign-in. Passwords are never stored in the app database.
+          password at first sign-in. Passwords are never stored in the app database. For Google
+          sign-in, choose Authorize Google user and enter their exact Google email, role and
+          regions. They use Google, not a temporary password.
         </p>
       </Panel>
       <Panel>
@@ -241,6 +257,7 @@ function UsersPage() {
                   <td className="p-2 font-medium">
                     {user.fullName}
                     {user.userId === data.currentUserId ? " (you)" : ""}
+                    <p className="mt-1 text-xs font-normal text-muted-foreground">{user.email}</p>
                   </td>
                   <td className="p-2 whitespace-nowrap">{ROLE_LABELS[user.role]}</td>
                   <td className="max-w-72 p-2" title={user.regions.join(", ")}>
@@ -266,7 +283,7 @@ function UsersPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={!user.userId}
+                        disabled={!user.userId || !user.email.endsWith("@app.local")}
                         title={
                           user.userId
                             ? undefined
@@ -304,11 +321,19 @@ function UsersPage() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>{editing ? "Edit user access" : "Add user access"}</DialogTitle>
+            <DialogTitle>
+              {editing
+                ? "Edit user access"
+                : googleAccess
+                  ? "Authorize Google user"
+                  : "Add user access"}
+            </DialogTitle>
             <DialogDescription>
               {editing
                 ? "Update this person's name, role, regions and active status."
-                : "The username becomes their sign-in email (username@app.local). They'll set their own password at first sign-in."}
+                : googleAccess
+                  ? "Authorize an exact Google email. This grants app access, not a new password or Google account."
+                  : "The username becomes their sign-in email (username@app.local). They'll set their own password at first sign-in."}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -318,7 +343,7 @@ function UsersPage() {
               submit();
             }}
           >
-            {!editing && (
+            {!editing && !googleAccess && (
               <div className="space-y-2">
                 <Label htmlFor="access-username">Name (username)</Label>
                 <Input
@@ -342,9 +367,11 @@ function UsersPage() {
                 )}
               </div>
             )}
-            {editing && (
+            {(editing || googleAccess) && (
               <div className="space-y-2">
-                <Label htmlFor="access-name">Name (username)</Label>
+                <Label htmlFor="access-name">
+                  {googleAccess ? "Full name" : "Name (username)"}
+                </Label>
                 <Input
                   id="access-name"
                   required
@@ -354,7 +381,21 @@ function UsersPage() {
                 />
               </div>
             )}
-            {!editing && (
+            {googleAccess && (
+              <div className="space-y-2">
+                <Label htmlFor="access-google-email">Google email</Label>
+                <Input
+                  id="access-google-email"
+                  type="email"
+                  required
+                  autoCapitalize="none"
+                  disabled={editing !== null}
+                  value={form.email}
+                  onChange={(event) => setForm({ ...form, email: event.target.value })}
+                />
+              </div>
+            )}
+            {!editing && !googleAccess && (
               <div className="space-y-2">
                 <Label htmlFor="access-temp-password">Temporary Password</Label>
                 <PasswordInput
@@ -441,7 +482,13 @@ function UsersPage() {
               />
             ) : null}
             <Button className="w-full" disabled={formPending}>
-              {formPending ? "Saving…" : editing ? "Save changes" : "Create user"}
+              {formPending
+                ? "Saving…"
+                : editing
+                  ? "Save changes"
+                  : googleAccess
+                    ? "Authorize user"
+                    : "Create user"}
             </Button>
           </form>
         </DialogContent>
