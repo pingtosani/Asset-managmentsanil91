@@ -10,6 +10,44 @@ type Db = SupabaseClient<Database>;
 type SaveInput = z.infer<typeof saveAppUserSchema>;
 type AppUserRow = Database["public"]["Tables"]["app_users"]["Row"];
 
+export async function deleteAppUser(supabase: Db, userId: string, id: string) {
+  const caller = await requireSuperAdmin(supabase, userId);
+  const { data: target, error } = await supabaseAdmin
+    .from("app_users")
+    .select("id,user_id,role,active")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error("Couldn't load the selected account.");
+  if (!target) throw new Error("This person has already been removed. Refresh the Users page.");
+  if (target.id === caller.id || target.user_id === userId)
+    throw new Error("You cannot delete your own account.");
+  if (target.active && target.role === "super_admin") {
+    const { count, error: countError } = await supabaseAdmin
+      .from("app_users")
+      .select("id", { count: "exact", head: true })
+      .eq("role", "super_admin")
+      .eq("active", true)
+      .neq("id", target.id);
+    if (countError) throw new Error("Couldn't check the remaining Super Admins.");
+    if ((count ?? 0) === 0) throw new Error("Keep at least one active Super Admin.");
+  }
+  if (target.user_id) {
+    const { error: authError } = await supabaseAdmin.auth.admin.deleteUser(target.user_id);
+    // A retry may follow a successful Auth deletion but a failed access-row deletion.
+    if (authError && authError.code !== "user_not_found")
+      throw new Error(
+        "Couldn't delete the sign-in account. No app access was removed; please try again.",
+      );
+  }
+  // Region assignments cascade from app_users; historical tickets remain intact.
+  const { error: deleteError } = await supabaseAdmin.from("app_users").delete().eq("id", id);
+  if (deleteError)
+    throw new Error(
+      "The sign-in account was removed, but app access cleanup failed. Try Delete Account again.",
+    );
+  return { ok: true };
+}
+
 function mapUser(row: AppUserRow, regions: string[]): AppUserEntry {
   return {
     id: row.id,

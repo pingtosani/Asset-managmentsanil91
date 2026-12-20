@@ -10,6 +10,14 @@ export const getStaffDirectory = createServerFn({ method: "GET" })
     return listAppUsers(context.supabase, context.userId);
   });
 
+export const deleteAppUser = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value) => z.object({ id: z.string().uuid() }).parse(value))
+  .handler(async ({ data, context }) => {
+    const { deleteAppUser: remove } = await import("./users.server");
+    return remove(context.supabase, context.userId, data.id);
+  });
+
 export const saveAppUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((value) => saveAppUserSchema.parse(value))
@@ -20,14 +28,13 @@ export const saveAppUser = createServerFn({ method: "POST" })
 
 export const setAppUserRegions = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    (value) =>
-      z
-        .object({
-          email: z.string().trim().email(),
-          regions: z.array(z.string().trim().min(1).max(200)).max(200),
-        })
-        .parse(value),
+  .inputValidator((value) =>
+    z
+      .object({
+        email: z.string().trim().email(),
+        regions: z.array(z.string().trim().min(1).max(200)).max(200),
+      })
+      .parse(value),
   )
   .handler(async ({ data, context }) => {
     const { setAppUserRegions: setRegions } = await import("./users.server");

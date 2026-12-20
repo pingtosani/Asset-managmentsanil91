@@ -4,7 +4,7 @@ import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@ta
 import { useServerFn } from "@tanstack/react-start";
 import { KeyRound, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
-import { getStaffDirectory, saveAppUser } from "@/lib/users.functions";
+import { deleteAppUser, getStaffDirectory, saveAppUser } from "@/lib/users.functions";
 import { callManageUser } from "@/lib/manage-user-client";
 import { ACCESS_ROLES, ROLE_LABELS, type AccessRole, type AppUserEntry } from "@/lib/access.shared";
 import { PageHeader, Panel, RouteError, ErrorBanner } from "@/components/page-bits";
@@ -77,6 +77,7 @@ function UsersPage() {
   const { data } = useSuspenseQuery(staffQuery);
   const queryClient = useQueryClient();
   const save = useServerFn(saveAppUser);
+  const remove = useServerFn(deleteAppUser);
   const [editing, setEditing] = useState<AppUserEntry | null>(null);
   const [open, setOpen] = useState(false);
   const [googleAccess, setGoogleAccess] = useState(false);
@@ -131,7 +132,7 @@ function UsersPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (userId: string) => callManageUser({ action: "delete", userId }),
+    mutationFn: remove,
     onSuccess: () => {
       refreshUsers();
       setDeleteTarget(null);
@@ -297,7 +298,7 @@ function UsersPage() {
                       >
                         <KeyRound className="size-3.5" /> Reset Password
                       </Button>
-                      {user.userId && user.userId !== data.currentUserId ? (
+                      {user.userId !== data.currentUserId ? (
                         <Button
                           size="sm"
                           variant="destructive"
@@ -491,6 +492,51 @@ function UsersPage() {
                     : "Create user"}
             </Button>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={deleteTarget !== null}
+        onOpenChange={(next) => {
+          if (!next && !deleteMutation.isPending) setDeleteTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete account permanently?</DialogTitle>
+            <DialogDescription>
+              Delete {deleteTarget?.fullName} ({deleteTarget?.email})? Their sign-in account, app
+              access and region assignments will be removed. Existing tickets are kept. This cannot
+              be undone.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteMutation.error ? (
+            <ErrorBanner
+              message={
+                deleteMutation.error instanceof Error
+                  ? deleteMutation.error.message
+                  : "Couldn't delete this account."
+              }
+            />
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              disabled={deleteMutation.isPending}
+              onClick={() => setDeleteTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={deleteMutation.isPending}
+              onClick={() => {
+                if (deleteTarget) deleteMutation.mutate({ data: { id: deleteTarget.id } });
+              }}
+            >
+              {deleteMutation.isPending ? "Deleting…" : "Delete permanently"}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
 
