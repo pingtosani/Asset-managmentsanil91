@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { scopeByRegion } from "./access.server";
 import { canAccessRegion, canManageAssets, type AccessContext } from "./access.shared";
+import type { LocationChoice } from "./tickets.shared";
 import {
   ASSET_STATUSES,
   RETIRED_STATUS,
@@ -19,6 +20,36 @@ import {
 
 const SORTABLE = new Set<string>(["id", ...VISIBLE_COLUMNS.map((c) => c.key)]);
 const EDITABLE = new Set<string>(VISIBLE_COLUMNS.map((c) => c.key).filter((key) => key !== "id"));
+
+/** Search names directly in the asset master, including locations with retired assets. */
+export async function fetchAssetLocations(term: string, access: AccessContext) {
+  const search = term.trim().replace(/[,()*%\\_]/g, " ").trim();
+  const locations: LocationChoice[] = [];
+  if (!search) return { locations, hasMore: false };
+  const seen = new Set<string>();
+  for (let from = 0; ; from += 500) {
+    const { data, error } = await scopeByRegion(
+      supabaseAdmin.from("masterasset").select("branch_name,branch_id")
+        .ilike("branch_name", `%${search}%`),
+      access,
+    ).order("branch_name").order("branch_id").order("id").range(from, from + 499);
+    if (error) {
+      console.error(error);
+      throw new Error("Couldn't search asset master locations. Please try again.");
+    }
+    for (const row of data ?? []) {
+      const name = row.branch_name?.trim();
+      const code = row.branch_id?.trim();
+      if (!name || !code) continue;
+      const key = JSON.stringify([name.toLowerCase(), code]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (locations.length === 12) return { locations, hasMore: true };
+      locations.push({ name, code });
+    }
+    if (!data || data.length < 500) return { locations, hasMore: false };
+  }
+}
 
 function strip(row: Record<string, unknown>): AssetRow {
   const out: AssetRow = {};

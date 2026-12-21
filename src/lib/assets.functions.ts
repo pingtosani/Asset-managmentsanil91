@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   createAssetSchema,
@@ -14,6 +15,15 @@ export const getAssetPage = createServerFn({ method: "POST" })
     const { requireAccess } = await import("./access.server");
     const { fetchAssetPage } = await import("./assets.server");
     return fetchAssetPage(data, await requireAccess(context.supabase, context.userId));
+  });
+
+export const searchAssetLocations = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value) => z.object({ search: z.string().trim().max(200) }).parse(value))
+  .handler(async ({ data, context }) => {
+    const { requireAccess } = await import("./access.server");
+    const { fetchAssetLocations } = await import("./assets.server");
+    return fetchAssetLocations(data.search, await requireAccess(context.supabase, context.userId));
   });
 
 export const exportAssets = createServerFn({ method: "POST" })

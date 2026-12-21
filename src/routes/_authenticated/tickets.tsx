@@ -10,6 +10,7 @@ import {
 import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { toast } from "sonner";
+import { searchAssetLocations } from "@/lib/assets.functions";
 import {
   changeTicketStatus,
   getTickets,
@@ -20,6 +21,9 @@ import {
   TICKET_FIELDS,
   REQUIRED_TICKET_FIELDS,
   ticketAssetDetails,
+  LOCATION_CODE_FIELDS,
+  matchingLocation,
+  type LocationChoice,
   TICKET_STATUSES,
   TICKET_TYPES,
   type AssetChoice,
@@ -416,7 +420,22 @@ function RaiseForm({ type, onClose }: { type: TicketType; onClose: () => void })
                     {label}
                     {required ? " *" : ""}
                   </label>
-                  {multiline ? (
+                  {LOCATION_CODE_FIELDS[key] ? (
+                    <LocationNameInput
+                      id={key}
+                      label={label}
+                      required={required}
+                      value={details[key] ?? ""}
+                      onChange={(value) => setDetails((previous) => ({
+                        ...previous, [key]: value, [LOCATION_CODE_FIELDS[key]!]: "",
+                      }))}
+                      onResolve={(location) => setDetails((previous) => {
+                        const codeKey = LOCATION_CODE_FIELDS[key]!;
+                        if (previous[key] === location.name && previous[codeKey] === location.code) return previous;
+                        return { ...previous, [key]: location.name, [codeKey]: location.code };
+                      })}
+                    />
+                  ) : multiline ? (
                     <Textarea
                       id={key}
                       aria-label={label}
@@ -455,5 +474,63 @@ function RaiseForm({ type, onClose }: { type: TicketType; onClose: () => void })
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function LocationNameInput({ id, label, required, value, onChange, onResolve }: {
+  id: string;
+  label: string;
+  required: boolean;
+  value: string;
+  onChange: (value: string) => void;
+  onResolve: (location: LocationChoice) => void;
+}) {
+  const [term, setTerm] = useState("");
+  const [showChoices, setShowChoices] = useState(false);
+  const searchLocations = useServerFn(searchAssetLocations);
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(value.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [value]);
+  const result = useQuery({
+    queryKey: ["asset-location-search", term],
+    queryFn: () => searchLocations({ data: { search: term } }),
+    enabled: term.length >= 2 && showChoices,
+  });
+  useEffect(() => {
+    if (!showChoices || !result.data || term !== value.trim()) return;
+    const match = matchingLocation(value, result.data.locations, result.data.hasMore);
+    if (match) onResolve(match);
+  }, [value, term, result.data, showChoices, onResolve]);
+  const current = term === value.trim() && value.trim().length >= 2;
+  return (
+    <div>
+      <Input id={id} aria-label={label} required={required} maxLength={200}
+        value={value} autoComplete="off"
+        onFocus={() => setShowChoices(true)}
+        onChange={(event) => { setShowChoices(true); onChange(event.target.value); }} />
+      {showChoices && current && result.isFetching ? (
+        <p className="mt-1 text-xs text-muted-foreground">Searching locations…</p>
+      ) : null}
+      {showChoices && current && !result.isFetching && result.data?.locations.length ? (
+        <ul aria-label={`${label} suggestions`} className="mt-1 max-h-44 overflow-y-auto rounded-md border">
+          {result.data.locations.map((location) => (
+            <li key={JSON.stringify(location)}>
+              <button type="button" className="w-full p-2 text-left text-sm hover:bg-accent"
+                onClick={() => { onResolve(location); setShowChoices(false); }}>
+                {location.name} · {location.code}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {showChoices && current && result.isSuccess && !result.data.locations.length ? (
+        <p className="mt-1 text-xs text-muted-foreground">No matching asset master location. Check the name.</p>
+      ) : null}
+      {showChoices && current && result.data?.hasMore ? (
+        <p className="mt-1 text-xs text-muted-foreground">Type more of the name to narrow the results.</p>
+      ) : null}
+      {showChoices && current && result.error ? <ErrorBanner message="Couldn't search locations. Please try again." /> : null}
+    </div>
   );
 }

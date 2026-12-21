@@ -82,6 +82,20 @@ export const REQUIRED_TICKET_FIELDS: Record<TicketType, string[]> = {
   "Serial Number Update": ["newSerialNumber"],
 };
 
+export type LocationChoice = { name: string; code: string };
+export const LOCATION_CODE_FIELDS: Record<string, string> = {
+  locationFromName: "locationFromCode",
+  locationToName: "locationToCode",
+  branchName: "branchId",
+};
+
+export function matchingLocation(name: string, choices: LocationChoice[], hasMore: boolean) {
+  if (hasMore) return null;
+  const matches = choices.filter((choice) => choice.name.toLowerCase() === name.trim().toLowerCase());
+  const codes = new Set(matches.map((choice) => choice.code));
+  return codes.size === 1 ? matches[0] ?? null : null;
+}
+
 export function ticketAssetDetails(asset: AssetChoice): TicketDetails {
   return {
     assetCode: asset.farCode,
