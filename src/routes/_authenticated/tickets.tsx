@@ -17,10 +17,14 @@ import {
   searchTicketAssets,
 } from "@/lib/tickets.functions";
 import {
+  TICKET_FIELDS,
+  REQUIRED_TICKET_FIELDS,
+  ticketAssetDetails,
   TICKET_STATUSES,
   TICKET_TYPES,
   type AssetChoice,
   type TicketStatus,
+  type TicketRow,
   type TicketType,
 } from "@/lib/tickets.shared";
 import { Button } from "@/components/ui/button";
@@ -41,23 +45,6 @@ const toFilter = (s: { status?: string | undefined; type?: string | undefined })
 });
 const ticketsQuery = (f: Filter) =>
   queryOptions({ queryKey: ["tickets", f], queryFn: () => getTickets({ data: f }) });
-
-const FIELDS: Record<TicketType, [string, string][]> = {
-  "User Transfer": [
-    ["userFromName", "User from — name"],
-    ["userFromCode", "User from — code"],
-    ["userToName", "User to — name"],
-    ["userToCode", "User to — code"],
-  ],
-  "Location Transfer": [
-    ["locationFromName", "Location from — name"],
-    ["locationFromCode", "Location from — code"],
-    ["locationToName", "Location to — name"],
-    ["locationToCode", "Location to — code"],
-  ],
-  "Asset Deletion": [["reason", "Reason for deletion"]],
-  "Serial Number Update": [["newSerialNumber", "New serial number"]],
-};
 
 export const Route = createFileRoute("/_authenticated/tickets")({
   validateSearch: search,
@@ -103,6 +90,7 @@ function TicketsPage() {
   });
   const [raiseType, setRaiseType] = useState<TicketType | null>(null);
   const [picker, setPicker] = useState(false);
+  const [viewTicket, setViewTicket] = useState<TicketRow | null>(null);
 
   return (
     <>
@@ -172,13 +160,9 @@ function TicketsPage() {
                     </td>
                     <td className="p-2">{t.regionName ?? "—"}</td>
                     <td className="p-2 text-xs">
-                      {Object.entries(t.details)
-                        .filter(([, v]) => v)
-                        .map(([k, v]) => (
-                          <div key={k}>
-                            <span className="text-muted-foreground">{k}:</span> {v}
-                          </div>
-                        ))}
+                      <Button size="sm" variant="outline" onClick={() => setViewTicket(t)}>
+                        View details
+                      </Button>
                     </td>
                     <td className="p-2 whitespace-nowrap">
                       {new Date(t.createdAt).toLocaleDateString()}
@@ -245,6 +229,55 @@ function TicketsPage() {
           </div>
         </DialogContent>
       </Dialog>
+      <Dialog
+        open={!!viewTicket}
+        onOpenChange={(open) => {
+          if (!open) setViewTicket(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>
+              {viewTicket
+                ? `TK-${viewTicket.ticketNumber} — ${viewTicket.ticketType}`
+                : "Ticket details"}
+            </DialogTitle>
+          </DialogHeader>
+          {viewTicket ? (
+            <dl className="grid gap-4 sm:grid-cols-2">
+              {TICKET_FIELDS[viewTicket.ticketType].map(([key, label]) => (
+                <div key={key} className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="break-words whitespace-pre-wrap text-sm">
+                    {viewTicket.details[key] ||
+                      (key === "assetCode"
+                        ? viewTicket.farCode
+                        : key === "description"
+                          ? viewTicket.assetDescription
+                          : key === "remarks"
+                            ? viewTicket.details["reason"]
+                            : "") ||
+                      "—"}
+                  </dd>
+                </div>
+              ))}
+              {Object.entries(viewTicket.details)
+                .filter(
+                  ([key, value]) =>
+                    value &&
+                    !TICKET_FIELDS[viewTicket.ticketType].some(([field]) => field === key) &&
+                    key !== "reason",
+                )
+                .map(([key, value]) => (
+                  <div key={key}>
+                    <dt className="text-xs text-muted-foreground">{key}</dt>
+                    <dd className="break-words text-sm">{value}</dd>
+                  </div>
+                ))}
+            </dl>
+          ) : null}
+        </DialogContent>
+      </Dialog>
       {raiseType ? <RaiseForm type={raiseType} onClose={() => setRaiseType(null)} /> : null}
     </>
   );
@@ -283,12 +316,12 @@ function RaiseForm({ type, onClose }: { type: TicketType; onClose: () => void })
         if (!o) onClose();
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{type}</DialogTitle>
         </DialogHeader>
         <form
-          className="space-y-3"
+          className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
             if (asset) submit.mutate({ data: { assetId: asset.id, ticketType: type, details } });
@@ -303,7 +336,19 @@ function RaiseForm({ type, onClose }: { type: TicketType; onClose: () => void })
               <div className="text-muted-foreground">
                 {asset.employeeName ?? "—"} ({asset.employeeId ?? "—"}) · {asset.branchName ?? "—"}
               </div>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setAsset(null)}>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setAsset(null);
+                  setDetails((previous) => {
+                    const next = { ...previous };
+                    for (const key of Object.keys(ticketAssetDetails(asset))) delete next[key];
+                    return next;
+                  });
+                }}
+              >
                 Change asset
               </Button>
             </div>
@@ -325,7 +370,10 @@ function RaiseForm({ type, onClose }: { type: TicketType; onClose: () => void })
                       <button
                         type="button"
                         className="w-full p-2 text-left text-sm hover:bg-accent"
-                        onClick={() => setAsset(a)}
+                        onClick={() => {
+                          setAsset(a);
+                          setDetails((previous) => ({ ...previous, ...ticketAssetDetails(a) }));
+                        }}
                       >
                         <span className="font-medium">{a.farCode}</span> · {a.serialNumber ?? "—"}
                         <div className="text-xs text-muted-foreground">{a.description}</div>
@@ -338,28 +386,61 @@ function RaiseForm({ type, onClose }: { type: TicketType; onClose: () => void })
               ) : null}
             </div>
           )}
-          {FIELDS[type].map(([key, label]) => (
-            <div key={key}>
-              <label className="text-sm font-medium" htmlFor={key}>
-                {label}
-              </label>
-              <Input
-                id={key}
-                required
-                value={details[key] ?? ""}
-                onChange={(e) => setDetails({ ...details, [key]: e.target.value })}
-              />
-            </div>
-          ))}
-          <div>
-            <label className="text-sm font-medium" htmlFor="remarks">
-              Remarks
-            </label>
-            <Textarea
-              id="remarks"
-              value={details["remarks"] ?? ""}
-              onChange={(e) => setDetails({ ...details, remarks: e.target.value })}
-            />
+          {results.error ? (
+            <ErrorBanner message="Couldn't search assets. Please try again." />
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            Fields follow your Excel sheet order. Select an asset to fill its current details.
+            Required fields are marked *.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {TICKET_FIELDS[type].map(([key, label]) => {
+              const required = REQUIRED_TICKET_FIELDS[type].includes(key);
+              const multiline = ["remarks", "assetNoteCode", "iom"].includes(key);
+              const inputType = ["decommissionDate", "disposalDate"].includes(key)
+                ? "date"
+                : [
+                      "disposalPrice",
+                      "baseValue",
+                      "roundedBaseValue",
+                      "totalTax",
+                      "cgst",
+                      "sgst",
+                      "depositAmount",
+                    ].includes(key)
+                  ? "number"
+                  : "text";
+              return (
+                <div key={key} className="min-w-0">
+                  <label className="mb-1 block text-sm font-medium" htmlFor={key}>
+                    {label}
+                    {required ? " *" : ""}
+                  </label>
+                  {multiline ? (
+                    <Textarea
+                      id={key}
+                      aria-label={label}
+                      required={required}
+                      maxLength={500}
+                      value={details[key] ?? ""}
+                      onChange={(e) => setDetails({ ...details, [key]: e.target.value })}
+                    />
+                  ) : (
+                    <Input
+                      id={key}
+                      aria-label={label}
+                      type={inputType}
+                      step={inputType === "number" ? "any" : undefined}
+                      required={required}
+                      maxLength={500}
+                      readOnly={key === "assetCode"}
+                      value={details[key] ?? ""}
+                      onChange={(e) => setDetails({ ...details, [key]: e.target.value })}
+                    />
+                  )}
+                </div>
+              );
+            })}
           </div>
           {submit.error ? (
             <ErrorBanner

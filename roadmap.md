@@ -12,3 +12,7 @@
 - [x] Verify access-rule tests and both sign-in controls in the browser (Google request intercepted).
 - [ ] Full Google login and signed-in Users authorization verification await Google provider setup.
 - [ ] User setup: enable Google in Supabase and allow preview/published redirect URLs.
+
+# Excel ticket forms
+- [x] Match all four Raise Ticket forms and saved ticket details to the uploaded workbook's column labels and order.
+- [x] Check field persistence and validation in tests; verify all Excel columns, auto-fill, and desktop/mobile forms in the browser without creating real tickets.

@@ -14,14 +14,14 @@ const target = { id: "target-row", user_id: "target-auth", role: "user", active:
 let row: typeof target | null;
 let count: number;
 let deletionError: object | null;
-let removed: ReturnType<typeof vi.fn>;
+let removed = vi.fn<() => void>();
 
 beforeEach(() => {
   vi.resetAllMocks();
   row = { ...target };
   count = 1;
   deletionError = null;
-  removed = vi.fn();
+  removed = vi.fn<() => void>();
   mocks.requireAdmin.mockResolvedValue({ id: "caller-row", role: "super_admin", active: true });
   mocks.deleteAuth.mockResolvedValue({ error: null });
   mocks.from.mockImplementation(() => {
